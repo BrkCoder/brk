@@ -21,6 +21,10 @@
  *   - an experience row pads in by 20px on hover, with a mouse or trackpad
  *     only; on touch it just highlights
  *
+ * The build also has content the export lacks: the featured project card,
+ * marked data-not-in-design. It is hidden while the two pages are compared, so
+ * the rest must still match, and it is checked on its own.
+ *
  * Screenshots, diffs and labelled side-by-sides go to tests/visual/output.
  * Exits non-zero if anything else differs.
  */
@@ -69,7 +73,8 @@ const INTENDED_ATTRS = new Map([
 /** Elements that reveal on scroll, one per section that uses the effect. */
 const REVEALS = [
   '#work > div:first-child',
-  '#work article:nth-of-type(2)',
+  '#work article[data-not-in-design]',
+  '#work article:not([data-not-in-design]) + article',
   '#stack > div:nth-of-type(2) > div:nth-child(1)',
   '#experience > h2',
   '#experience > div:nth-of-type(3)',
@@ -91,11 +96,11 @@ const HOVERS = [
   { name: 'all-repos link', target: '#work > div:first-child a' },
   {
     name: 'work card',
-    target: '#work article:nth-of-type(1)',
-    over: '#work article:nth-of-type(1) h3',
+    target: '#work article:not([data-not-in-design])',
+    over: '#work article:not([data-not-in-design]) h3',
     intended: { 'border-top-color': 'rgb(255, 91, 46)' },
   },
-  { name: 'work card link', target: '#work article:nth-of-type(1) a' },
+  { name: 'work card link', target: '#work article:not([data-not-in-design]) a' },
   {
     name: 'experience row',
     target: '#experience > div:nth-of-type(1)',
@@ -133,6 +138,18 @@ function installVirtualClock() {
   }
 }
 
+/**
+ * Sets aside what the build adds beyond the design, so the rest can be compared
+ * like for like. It runs before the page renders: hiding the additions after a
+ * first paint would slide the layers below them by a fraction of a pixel, and
+ * the browser would reuse their old rasters instead of drawing them afresh.
+ */
+function hideAdditions() {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync('[data-not-in-design] { display: none !important }')
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+}
+
 /** Pins every time-based CSS animation to the same moment. Scroll-driven ones are left alone. */
 function freezeCssAnimations(atMs) {
   for (const animation of document.getAnimations()) {
@@ -154,7 +171,10 @@ function snapshotDom() {
   // - the build groups its sections in an unstyled <main> landmark, read here
   //   as if its children sat directly in #top.
   const isWrapper = (node) => node.nodeType === Node.ELEMENT_NODE && node.classList.contains('sc-interp')
-  const childElements = (el) => [...el.children].flatMap((child) => (child.tagName === 'MAIN' ? [...child.children] : [child]))
+  // Content the build adds beyond the design is hidden for the comparison and skipped here.
+  const childElements = (el) => [...el.children]
+    .filter((child) => !child.hasAttribute('data-not-in-design'))
+    .flatMap((child) => (child.tagName === 'MAIN' ? [...child.children] : [child]))
   const out = []
   const walk = (el, trail) => {
     const style = getComputedStyle(el)
@@ -208,6 +228,7 @@ async function openFrozen(browser, url, width, mode) {
     if (message.type() === 'error') problems.push(`console error: ${message.text()}`)
   })
   await page.addInitScript(installVirtualClock)
+  await page.addInitScript(hideAdditions)
   await page.goto(url)
   await page.waitForSelector('#top h1')
   await page.evaluate(() => document.fonts.ready)
@@ -485,6 +506,49 @@ async function checkTouchRow(browser, buildUrl) {
   }
 }
 
+/**
+ * Checks the featured project card, which exists only in the build: its
+ * screenshots load, its links point at the app, and nothing spills out of it.
+ */
+async function checkFeatured(browser, buildUrl, width) {
+  const context = await browser.newContext({ viewport: { width, height: 1000 } })
+  const page = await context.newPage()
+  await page.goto(buildUrl)
+  await page.waitForSelector('#top h1')
+  await page.evaluate(() => document.fonts.ready)
+  await page.addStyleTag({ content: 'html { scroll-behavior: auto !important }' })
+  const card = page.locator('#work article[data-not-in-design]')
+  await card.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120))
+  // The screenshots load lazily; wait for the ones this width shows.
+  await page.waitForFunction(() => {
+    const shown = [...document.querySelectorAll('#work article[data-not-in-design] img')].filter((img) => img.offsetParent)
+    return shown.length > 0 && shown.every((img) => img.complete && img.naturalWidth > 0)
+  }, null, { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(400)
+
+  const state = await card.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const images = [...el.querySelectorAll('img')].filter((img) => img.offsetParent)
+    const inside = (node) => { const r = node.getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 }
+    return {
+      title: el.querySelector('h3')?.textContent,
+      shown: images.length,
+      loaded: images.filter((img) => img.complete && img.naturalWidth > 0).length,
+      missingAlt: images.filter((img) => !img.alt).length,
+      links: [...el.querySelectorAll('a')].map((a) => a.href),
+      spills: [...el.querySelectorAll('*')].filter((node) => node.getBoundingClientRect().width > 0 && !inside(node)).length,
+      pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+  await card.screenshot({ path: path.join(outDir, `featured-${width}.png`) })
+  await context.close()
+
+  const links = ['https://holly-grill.vercel.app/demo', 'https://holly-grill.vercel.app/']
+  const ok = state.title === 'The Holy Grill' && state.shown > 0 && state.loaded === state.shown && state.missingAlt === 0
+    && JSON.stringify(state.links) === JSON.stringify(links) && state.spills === 0 && state.pageOverflow <= 0
+  return { ok, detail: `${state.loaded} of ${state.shown} screenshots loaded, ${state.links.length} links, ${state.spills} elements spilling out, page overflow ${state.pageOverflow}px` }
+}
+
 /** Clicks "Download CV" in the build and checks the browser saves the exact PDF from public/. */
 async function checkCvDownload(browser, buildUrl) {
   const expected = await readFile(path.join(root, 'public/Bari_Inbal_Full_Stack_CV.pdf'))
@@ -549,6 +613,13 @@ try {
   const touch = await checkTouchRow(browser, buildUrl)
   failed ||= !touch.ok
   console.log(`  ${touch.ok ? 'OK  ' : 'FAIL'} ${touch.detail}`)
+
+  for (const width of WIDTHS) {
+    console.log(`\n[${width}] featured project card, in the build`)
+    const featured = await checkFeatured(browser, buildUrl, width)
+    failed ||= !featured.ok
+    console.log(`  ${featured.ok ? 'OK  ' : 'FAIL'} ${featured.detail}`)
+  }
 
   console.log('\n[1440] Download CV button, in the build')
   const cv = await checkCvDownload(browser, buildUrl)

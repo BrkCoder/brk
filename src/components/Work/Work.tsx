@@ -1,6 +1,59 @@
 import type { ReactNode } from 'react'
+import shotCrewVote from '../../assets/holy-grill/crew-vote.webp'
+import shotEvent from '../../assets/holy-grill/event.webp'
+import shotHome from '../../assets/holy-grill/home.webp'
+import shotPlanner from '../../assets/holy-grill/planner.webp'
 import ui from '../../styles/ui.module.css'
 import styles from './Work.module.css'
+
+/** Screens of The Holy Grill, 420x909 each. */
+const SHOTS = [
+  { src: shotHome, alt: 'The Holy Grill home screen, with an invitation to a rooftop ribs night' },
+  { src: shotEvent, alt: 'A gathering’s screen with RSVP counts, a pinned update and the menu' },
+  { src: shotPlanner, alt: 'The Grill Planner, listing cuts of meat and the total to buy' },
+  { src: shotCrewVote, alt: 'A crew vote with a countdown and thumbs up and down on ideas' },
+]
+
+const FACTS = [
+  { value: '3', label: 'languages' },
+  { value: '171', label: 'unit test files' },
+  { value: '78', label: 'end-to-end specs' },
+]
+
+/**
+ * The lead project, shown full-width above the cards. It is not in the design
+ * export, hence the data attribute: the visual comparison sets it aside.
+ */
+function FeaturedProject() {
+  return (
+    <article data-not-in-design="" className={`${ui.rv} ${styles.card} ${styles.featured}`}>
+      <div className={styles.shots}>
+        {SHOTS.map(({ src, alt }) => (
+          <img key={src} className={styles.shot} src={src} alt={alt} width={420} height={909} loading="lazy" decoding="async" />
+        ))}
+      </div>
+      <div className={`${styles.body} ${styles.featuredBody}`}>
+        <div className={styles.meta}><span className={ui.acc}>Featured</span> · Full stack · PWA</div>
+        <h3 className={`${styles.name} ${styles.featuredName}`}>The Holy Grill</h3>
+        <p className={styles.description}>The BBQ night planner for you and your crew. Invite friends, build the menu, work out the meat and split the bill, all from one link on your phone.</p>
+        <p className={styles.description}>Installable, offline-ready and synced live, in English, Hebrew (right-to-left) and Russian. Postgres row-level security checks every read and write.</p>
+        <ul className={styles.facts}>
+          {FACTS.map(({ value, label }) => (
+            <li key={label}>
+              <div className={styles.factValue}>{value}</div>
+              <div className={styles.factLabel}>{label}</div>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.meta}>Next.js 16 · React 19 · TypeScript · Supabase · PWA</div>
+        <div className={styles.links}>
+          <a href="https://holly-grill.vercel.app/demo" className={`${ui.btn} ${styles.demo}`}>Try the live demo ↗</a>
+          <a href="https://holly-grill.vercel.app" className={`${ui.lnk} ${styles.link}`}>Open the app ↗</a>
+        </div>
+      </div>
+    </article>
+  )
+}
 
 interface Project {
   meta: string
@@ -97,6 +150,7 @@ export function Work() {
         <a href="https://github.com/BrkCoder" className={`${ui.lnk} ${styles.all}`}>All repos on GitHub →</a>
       </div>
       <div className={styles.grid}>
+        <FeaturedProject />
         {PROJECTS.map(({ meta, title, description, tags, art, links }) => (
           <article key={title} className={`${ui.rv} ${styles.card}`}>
             {art}
