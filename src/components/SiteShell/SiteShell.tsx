@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { HOME_HREF, PAGES, type PageId } from '../../lib/routes.ts'
+import { BUILT_PAGES } from '../../lib/drafts.ts'
+import { HOME_HREF, type PageId } from '../../lib/routes.ts'
 import ui from '../../styles/ui.module.css'
 import styles from './SiteShell.module.css'
 
@@ -21,7 +22,7 @@ export function SiteShell({ current, footerGap, btnClassName = styles.btn, child
         </a>
         <nav aria-label="Site" className={styles.nav}>
           <a href={HOME_HREF} className={`${ui.lnk} ${styles.link}`}>Home</a>
-          {PAGES.map((page) => page.id === current
+          {BUILT_PAGES.map((page) => page.id === current
             ? <a key={page.id} href={page.href} aria-current="page" className={`${styles.link} ${styles.current}`}>{page.label}</a>
             : <a key={page.id} href={page.href} className={`${ui.lnk} ${styles.link}`}>{page.label}</a>)}
           <a href="mailto:baribarakinbal@gmail.com" className={`${btnClassName} ${styles.contact}`}>Contact</a>

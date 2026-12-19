@@ -60,7 +60,7 @@ npm run dev        # http://localhost:5173
 ```
 src/
 ├── components/     Header · Hero · Stats · Work · Stack · Experience · Contact · SiteShell
-├── pages/          About · Blog · BeyondCode · MindGames (draft pages, one entry each)
+├── pages/          About · Blog · BeyondCode · MindGames (one entry each; all but About are drafts)
 ├── hooks/          useDotField (hero canvas) · useCountUp (stats)
 ├── styles/         tokens · fonts · global · shared ui
 └── assets/         self-hosted fonts · The Holy Grill screenshots
@@ -69,13 +69,13 @@ design/             the original design export, the source of truth for layout a
 tests/visual/       the design-vs-build comparison
 ```
 
-About, Blog, Beyond code and Mind games are served at `/about/`, `/blog/`, `/beyond-code/` and `/mind-games/`. They still carry placeholder copy from the design, so they are drafts: the dev server and `npm run build:drafts` include them, while `npm run build` and `npm run deploy` leave them out, along with Home's links to them.
+About, Blog, Beyond code and Mind games are served at `/about/`, `/blog/`, `/beyond-code/` and `/mind-games/`. About is live. Blog, Beyond code and Mind games still carry placeholder copy from the design, so they are drafts (`draft: true` in [`src/lib/routes.ts`](src/lib/routes.ts)): the dev server and `npm run build:drafts` include them, while `npm run build` and `npm run deploy` leave them out, along with every link to them.
 
 Colours, fonts and the accent live as CSS variables in [`src/styles/tokens.css`](src/styles/tokens.css). Change `--acc` to re-theme the whole site.
 
 ## 🔍 Visual testing
 
-`npm run compare` opens each page of the design export (Home and the four draft pages) and the build side by side in headless Chromium, freezes both at the same moment, and checks:
+`npm run compare` opens each page of the design export (Home, About and the three draft pages) and the build side by side in headless Chromium, freezes both at the same moment, and checks:
 
 - **Pixels:** full-page screenshots at 1440px and 390px, with and without reduced motion
 - **Styles:** every computed style and box of every element
