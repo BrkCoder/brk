@@ -69,7 +69,7 @@ design/             the original design export, the source of truth for layout a
 tests/visual/       the design-vs-build comparison
 ```
 
-About, Blog, Beyond code and Mind games are served at `/about/`, `/blog/`, `/beyond-code/` and `/mind-games/`. About is live. Blog, Beyond code and Mind games still carry placeholder copy from the design, so they are drafts (`draft: true` in [`src/lib/routes.ts`](src/lib/routes.ts)): the dev server and `npm run build:drafts` include them, while `npm run build` and `npm run deploy` leave them out, along with every link to them.
+About, Blog, Beyond code and Mind games are served at `/about/`, `/blog/`, `/beyond-code/` and `/mind-games/`. About is live. Blog, Beyond code and Mind games still carry placeholder copy from the design, so they are drafts (`draft: true` in [`src/lib/routes.ts`](src/lib/routes.ts)): the dev server and `npm run build:drafts` include them, while `npm run build` and `npm run deploy` leave them out, along with every link to them. While Beyond code and Mind games are left out, About's Holy Grill card leads to Home's Work section instead, and its riddles link is hidden.
 
 Colours, fonts and the accent live as CSS variables in [`src/styles/tokens.css`](src/styles/tokens.css). Change `--acc` to re-theme the whole site.
 

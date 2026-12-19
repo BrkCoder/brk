@@ -1,4 +1,4 @@
-import { PAGES } from './routes.ts'
+import { PAGES, type PageId } from './routes.ts'
 
 /**
  * Whether the draft pages (Blog, Beyond code, Mind games) are part of this
@@ -10,3 +10,5 @@ export const SHOW_DRAFTS = import.meta.env.DEV || import.meta.env.MODE === 'draf
 /** The pages this build includes, so navigation never links to a page that was left out. */
 export const BUILT_PAGES = PAGES.filter((page) => SHOW_DRAFTS || !page.draft)
 
+/** Whether this build includes the page, so a link to it can be shown or rerouted. */
+export const isBuilt = (id: PageId) => BUILT_PAGES.some((page) => page.id === id)

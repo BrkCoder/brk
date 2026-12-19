@@ -10,12 +10,17 @@ type Props = {
   footerGap: 96 | 104
   /** The button class for the Contact link, when a page styles its buttons differently. */
   btnClassName?: string
+  /** The page's base line-height: 1.6 on About, 1.55 on the other pages. */
+  lineHeight?: 1.55 | 1.6
+  /** What comes before the header, such as About's fixed scroll-progress bar. */
+  top?: ReactNode
   children: ReactNode
 }
 
-export function SiteShell({ current, footerGap, btnClassName = styles.btn, children }: Props) {
+export function SiteShell({ current, footerGap, btnClassName = styles.btn, lineHeight = 1.55, top, children }: Props) {
   return (
-    <div className={styles.page} style={{ '--footer-gap': `${footerGap}px` } as CSSProperties}>
+    <div className={styles.page} style={{ '--footer-gap': `${footerGap}px`, '--page-line-height': lineHeight } as CSSProperties}>
+      {top}
       <header className={styles.header}>
         <a href={HOME_HREF} className={`${ui.lnk} ${styles.logo}`}>
           barak<span className={ui.acc}>.</span>inbal

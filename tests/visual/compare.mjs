@@ -46,7 +46,8 @@
  *
  * Mind games is interactive. Beyond its first frame (the countdown), each
  * state is compared too: the riddle open, each hint, a guess, the answer, and
- * each age filter.
+ * each age filter. So is About: the avatar shown and hidden again, and each
+ * chapter of the origin story and each interest.
  *
  * Links between pages differ by design: the export's "About.dc.html" is the
  * build's "/about/", and so on (LINK_MAP).
@@ -66,13 +67,13 @@ import { preview } from 'vite'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const outDir = path.join(root, 'tests/visual/output')
-const exportPath = path.join(root, 'design/Barak Inbal — Dev Profile - Site.html')
+const exportPath = path.join(root, 'design/Barak Inbal — Dev Profile.html')
 const referenceUrl = (slug) => pathToFileURL(path.join(outDir, `reference-${slug}.html`)).href
 
 /**
  * `COMPARE_ONLY=mind-games npm run compare` compares only the named pages
  * (comma-separated slugs), and skips Home's build-only checks unless Home is
- * among them. `COMPARE_STATES=guess,answer` limits Mind games to those states.
+ * among them. `COMPARE_STATES=guess,answer` limits the interactive pages to those states.
  */
 const ONLY = process.env.COMPARE_ONLY?.split(',').filter(Boolean)
 const ONLY_STATES = process.env.COMPARE_STATES?.split(',').filter(Boolean)
@@ -207,6 +208,14 @@ const click = (name) => async (page) => {
   await page.getByRole('button', { name }).click()
   await page.waitForTimeout(150)
 }
+const clickTab = (name) => async (page) => {
+  await page.getByRole('tab', { name }).click()
+  await page.waitForTimeout(150)
+}
+/** Runs the script-driven animation (About's portrait lens) on by `ms`. */
+const runFrames = (ms) => async (page) => {
+  await page.evaluate(([frames, frameMs]) => window.__stepFrames(frames, frameMs), [Math.round(ms / FRAME_MS), FRAME_MS])
+}
 
 /**
  * The pages to compare. `board` is the page's title on the export's board,
@@ -258,14 +267,34 @@ const PAGES = [
     path: '/about/',
     root: { reference: '.sc-host > div', build: '#root > div' },
     hovers: [
-      ...SHELL_HOVERS,
-      { name: 'timeline stop', target: 'main ol li', over: 'main ol li strong', intended: accentBorder },
-      { name: 'timeline dot', target: 'main ol li > span:first-child', over: 'main ol li strong', intended: { 'background-color': ACCENT } },
-      { name: 'principle row', target: 'main section:nth-of-type(3) > div:nth-of-type(2)', over: 'main section:nth-of-type(3) > div:nth-of-type(2) h3', intended: inset },
-      { name: 'principle number', target: 'main section:nth-of-type(3) > div:nth-of-type(2) > span', over: 'main section:nth-of-type(3) > div:nth-of-type(2) h3', intended: accentText },
+      // This page's buttons turn their border accent, the header's Contact button too.
+      ...SHELL_HOVERS.map((hover) => (hover.name === 'nav contact button' ? { ...hover, intended: accentBorder } : hover)),
+      // One frame after the freeze first: the lens reads the card's position each frame, and the last one ran mid fade-in.
+      { name: 'portrait lens', target: 'main section:first-child > div:first-child > div:first-child > div:first-child', prepare: runFrames(FRAME_MS) },
+      { name: 'avatar button', target: 'main section:first-child button', intended: accentBorder },
+      { name: 'project card', target: 'main section:first-child > a', over: 'main section:first-child > a strong', intended: accentBorder },
+      { name: 'project arrow', target: 'main section:first-child > a > span', over: 'main section:first-child > a strong', stylesOnly: 'the card lifts its accent border into the crop' },
+      { name: 'chapter link', target: 'main nav a:nth-child(2)', intended: accentBorder },
+      { name: 'origin tab', target: '#origin [role="tab"]:nth-child(2)', intended: accentBorder },
+      { name: 'rule card', target: '#philosophy li:nth-child(2)', over: '#philosophy li:nth-child(2) > span:last-child', intended: accentBorder },
+      { name: 'rule number', target: '#philosophy li:nth-child(2) > span:first-child', over: '#philosophy li:nth-child(2) > span:last-child', intended: accentText },
+      { name: 'interest tab', target: '#interests [role="tab"]:nth-child(2)', intended: accentBorder },
+      { name: 'riddles link', target: '#interests a' },
+      { name: 'get in touch button', target: 'main section:last-child a' },
     ],
-    reveals: ['main section:nth-of-type(2) ol li', 'main section:nth-of-type(3) > div:last-child'],
-    touchRow: 'main section:nth-of-type(3) > div:nth-of-type(2)',
+    reveals: ['main section:first-child > a', '#philosophy li:last-child', 'main section:last-child a'],
+    // The page's states after its first frame, each reached from a fresh load.
+    states: [
+      { name: 'avatar', steps: [click('Show my avatar'), runFrames(2000)] },
+      { name: 'avatar-off', steps: [click('Show my avatar'), runFrames(2000), click('Show the real me'), runFrames(2000)] },
+      { name: 'origin-high-school', steps: [clickTab(/High school/)] },
+      { name: 'origin-service', steps: [clickTab(/Service and university/)] },
+      { name: 'origin-looking-back', steps: [clickTab(/Looking back/)] },
+      { name: 'origin-childhood', steps: [clickTab(/Looking back/), clickTab(/Childhood/)] },
+      { name: 'topic-mathematics', steps: [clickTab(/Mathematics/)] },
+      { name: 'topic-science', steps: [clickTab(/Science/)] },
+      { name: 'topic-riddles', steps: [clickTab(/Science/), clickTab(/Riddles and puzzles/)] },
+    ],
   },
   {
     slug: 'mind-games',

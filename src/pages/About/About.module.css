@@ -1,4 +1,4 @@
-/* Every value is copied from the About page of design/Barak Inbal — Dev Profile - Site.html. */
+/* Every value is copied from the About page of design/Barak Inbal — Dev Profile.html. */
 
 /* Entrance animations. The delays further down rely on coming after these. */
 .mask {
@@ -25,59 +25,121 @@
     transform: translateY(18px);
   }
 }
+/* A chapter or topic panel, each time it opens. */
+.pop {
+  animation: pop .55s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.blink {
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+.orbit {
+  animation: spin 6s linear infinite;
+  transform-origin: 50% 50%;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.scan {
+  animation: scan 3.6s linear infinite;
+}
+@keyframes scan {
+  from {
+    top: 0;
+  }
+  to {
+    top: 100%;
+  }
+}
+
+/* Reading progress: a bar across the top that fills as the page scrolls. */
+.prog {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--acc);
+  transform-origin: 0 50%;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@supports (animation-timeline: view()) {
+  .prog {
+    animation: grow linear both;
+    animation-timeline: scroll(root);
+  }
+}
 
 /*
- * Hover effects. The export declares the row inset, the accent row number, and
- * the accent border and dot of a timeline stop but never shows them (its
- * inline styles override them); here they are live, as on Home.
+ * Hover effects. The export declares the accent borders of buttons and cards
+ * and the accent card number, but its inline borders and colours override
+ * them, so it never shows them; here they are live, as on the other pages.
+ * The header's Contact button is one of these buttons too.
  */
-.row {
-  transition: background .3s, padding .3s;
+.btn {
+  transition: transform .25s, border-color .25s;
 }
-.row:hover {
-  background: var(--surface-hover);
+.btn:hover {
+  transform: translateY(-3px);
+  border-color: var(--acc);
 }
-/*
- * Mouse and trackpad only, as on Home. The inset can re-wrap the row's text and
- * change its height; on touch, a tap leaves hover on, so the row would stay that way.
- */
-@media (hover: hover) and (pointer: fine) {
-  .row:hover {
-    padding-left: 20px;
-    padding-right: 20px;
-  }
+.card {
+  transition: transform .4s cubic-bezier(.2, .8, .2, 1), border-color .4s;
+}
+.card:hover {
+  transform: translateY(-6px);
+  border-color: var(--acc);
 }
 .num {
   transition: color .3s;
 }
-.row:hover .num {
+.card:hover .num {
   color: var(--acc);
-}
-.stop {
-  transition: border-color .3s;
-}
-.stop:hover {
-  border-color: var(--acc);
-}
-.dot {
-  transition: transform .3s, background .3s;
-}
-.stop:hover .dot {
-  transform: scale(1.5);
-  background: var(--acc);
 }
 
 .hero {
-  padding: 96px var(--gutter) 88px;
+  padding: 72px var(--gutter) 72px;
+}
+
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--acc);
+  margin-bottom: 20px;
 }
 
 .title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(64px, 14vw, 220px);
-  line-height: .88;
+  font-size: clamp(52px, 11.5vw, 180px);
+  line-height: .9;
   letter-spacing: -.05em;
+}
+
+.upSecond {
+  animation-delay: .1s;
+}
+
+.upThird {
+  animation-delay: .2s;
 }
 
 .main {
@@ -85,83 +147,145 @@
   flex-grow: 1;
   display: flex;
   flex-direction: column;
-  gap: 112px;
+  gap: 128px;
 }
 
-.me {
+/* Introduction */
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.introTop {
   display: flex;
   flex-wrap: wrap;
   gap: 40px 72px;
-  align-items: flex-start;
+  align-items: center;
   animation-delay: .35s;
 }
 
-.portrait {
+.faceColumn {
   flex: 1 1 280px;
   max-width: 400px;
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* The lens position (--x, --y), radius (--r) and tilt (--rx, --ry) come from useFaceLens. */
+.face {
+  position: relative;
   aspect-ratio: 4 / 5;
-  display: grid;
-  place-items: center;
-  background: var(--surface-placeholder);
-  border: 1px dashed var(--line-strong);
   border-radius: 20px;
+  overflow: hidden;
+  background: var(--surface-placeholder);
+  border: 1px solid var(--line-strong);
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+  cursor: crosshair;
+}
+
+.faceImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.faceAvatar {
+  clip-path: circle(var(--r, 0px) at var(--x, 0px) var(--y, 0px));
+}
+
+.lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--r, 0px) * 2);
+  height: calc(var(--r, 0px) * 2);
+  margin: calc(var(--r, 0px) * -1) 0 0 calc(var(--r, 0px) * -1);
+  transform: translate(var(--x, 0px), var(--y, 0px));
+  border-radius: 50%;
+  border: 2px solid var(--acc);
+  box-shadow: 0 0 28px var(--acc), inset 0 0 28px rgba(255, 255, 255, .18);
+  pointer-events: none;
+}
+
+.scanLine {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--acc);
+  opacity: .55;
+  box-shadow: 0 0 16px var(--acc);
+  pointer-events: none;
+}
+
+.faceTag {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 12, 13, .78);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 12px;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.faceControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.faceButton {
+  font: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background-color: transparent;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.faceHint {
+  font-family: var(--font-mono);
+  font-size: 13px;
   color: var(--text-muted);
 }
 
-.meText {
+.introText {
   flex: 2 1 420px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
 }
 
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--acc);
-}
-
-.eyebrowSpaced {
-  margin-bottom: 16px;
-}
-
-.heading {
+.introLead {
   margin: 0;
+  max-width: 760px;
   font-family: var(--font-display);
-  font-weight: 700;
-  font-size: clamp(34px, 4.6vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -.03em;
-}
-
-.journeyHeading {
-  margin: 0 0 48px;
-}
-
-.philosophyHeading {
-  margin: 0 0 40px;
-}
-
-.lead {
-  margin: 0;
-  max-width: 680px;
-  font-size: clamp(18px, 1.5vw, 21px);
-  color: var(--text-lead);
+  font-size: clamp(24px, 2.6vw, 38px);
+  font-weight: 500;
+  line-height: 1.22;
+  letter-spacing: -.02em;
   text-wrap: pretty;
 }
 
-.body {
-  margin: 0;
-  max-width: 680px;
-  color: var(--text-body);
-}
-
-.traits {
+.domains {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
@@ -170,99 +294,575 @@
   font-size: 14px;
 }
 
-.trait {
+.years {
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: var(--bg);
+  font-weight: 500;
+}
+
+.domain {
   padding: 8px 18px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
 }
 
-.timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.facets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 24px;
 }
 
-.stopItem {
+.facet {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 24px 20px 8px 0;
-  border-top: 2px solid var(--line-strong);
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line-strong);
 }
 
-.stopDot {
-  width: 12px;
-  height: 12px;
-  margin-top: -31px;
-  margin-bottom: 14px;
-  border-radius: 50%;
-  background: var(--text);
+.facetTitle {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--acc);
 }
 
-.stopYears {
+.facetText {
+  margin: 0;
+  color: var(--text-lead);
+  text-wrap: pretty;
+}
+
+.craftStack {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 40px;
+  padding: clamp(24px, 3vw, 36px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.projectText {
+  margin: 0;
+  flex: 1 1 420px;
+  max-width: 820px;
+  font-size: 19px;
+  color: var(--text-lead);
+  text-wrap: pretty;
+}
+
+.projectName {
+  font-family: var(--font-display);
+  font-size: 1.25em;
+  color: var(--text);
+  letter-spacing: -.01em;
+}
+
+.projectArrow {
+  font-family: var(--font-display);
+  font-size: 48px;
+  line-height: 1;
+}
+
+.chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.chapter {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+/* Section openings */
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--acc);
+  margin-bottom: 16px;
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(34px, 5vw, 72px);
+  line-height: 1;
+  letter-spacing: -.03em;
+}
+
+.originHeading {
+  margin: 0 0 36px;
+}
+
+.rulesHeading {
+  margin: 0 0 40px;
+}
+
+.interestsHeading {
+  margin: 0 0 24px;
+}
+
+.strong {
+  color: var(--text);
+}
+
+/* Tabs: the origin story's chapters and the interests share the pill colours. */
+.stop,
+.topic {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--line-strong);
+  background-color: transparent;
+  color: var(--text);
+}
+.on {
+  border-color: var(--acc);
+  background-color: var(--acc);
+  color: var(--bg);
+}
+
+/* 01 · My origin story */
+
+.stops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.stop {
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.stopNo {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  margin-right: 10px;
+  opacity: .7;
+}
+
+.stage {
+  min-height: 320px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(24px, 3.4vw, 48px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+
+.scene {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px 56px;
+  align-items: center;
+}
+
+.sceneText {
+  flex: 1 1 380px;
+  margin: 0;
+  font-size: clamp(18px, 1.5vw, 21px);
+  color: var(--text-lead);
+  text-wrap: pretty;
+}
+
+.sceneColumn {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: clamp(18px, 1.5vw, 21px);
+  color: var(--text-lead);
+}
+
+.sceneParagraph {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.basic {
+  flex: 1 1 320px;
+  padding: 24px 28px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  font-family: var(--font-mono);
+  font-size: clamp(16px, 1.6vw, 22px);
+  line-height: 1.9;
+  color: var(--text);
+}
+
+.lineNo {
+  color: var(--text-struck);
+}
+
+.subjects {
+  flex: 1 1 320px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  text-align: center;
   font-family: var(--font-mono);
   font-size: 13px;
   color: var(--text-muted);
 }
 
-.stopPlace {
+.subject {
+  padding: 24px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+}
+
+.subjectGlyph {
   font-family: var(--font-display);
-  font-size: 21px;
-  letter-spacing: -.01em;
+  font-size: 56px;
+  line-height: 1.1;
+  color: var(--text);
 }
 
-.stopRole {
-  font-size: 15px;
-  color: var(--text-body);
-}
-
-/* The current role closes the line in the accent colour. */
-.now {
-  padding: 24px 0 8px;
-  border-top: 2px solid var(--acc);
-}
-.now .stopDot {
-  background: var(--acc);
-}
-.now .stopYears {
+.subjectGlyphAccent {
   color: var(--acc);
 }
 
-.principle {
+.path {
+  flex: 1 1 320px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 40px;
-  padding: 30px 0;
-  border-top: 1px solid var(--line);
-  border-radius: 4px;
-}
-.principle:last-child {
-  border-bottom: 1px solid var(--line);
+  flex-direction: column;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 500;
 }
 
-.principleNum {
-  flex: 0 0 64px;
+.pathStep {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+}
+
+.pathNext {
+  border-top: 1px dashed var(--line-strong);
+}
+
+.pathDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.pathHere {
+  color: var(--acc);
+}
+.pathHere .pathDot {
+  background: var(--acc);
+}
+
+.outline {
+  flex: 1 1 320px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(40px, 5.4vw, 80px);
+  line-height: .95;
+  letter-spacing: -.04em;
+  color: transparent;
+  -webkit-text-stroke: 2px var(--text);
+}
+
+.outlineDot {
+  -webkit-text-stroke: 0;
+  color: var(--acc);
+}
+
+/* 02 · My passion */
+
+.passion {
+  position: relative;
+  min-height: 560px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 24px;
+  padding: clamp(24px, 3.4vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--surface-sunken);
+}
+
+.paint {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.paintHint {
+  position: absolute;
+  top: 24px;
+  right: 28px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* The section's text sits above the canvas and lets the pointer through to it. */
+.passionLayer {
+  position: relative;
+  pointer-events: none;
+}
+
+.passionEyebrow {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--acc);
+}
+
+.passionHeading {
+  margin: 0;
+  max-width: 900px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(40px, 7vw, 104px);
+  line-height: .95;
+  letter-spacing: -.04em;
+}
+
+.passionText {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 20px 48px;
+  max-width: 1100px;
+  color: var(--text-lead);
+}
+
+/* 03 · My engineering philosophy */
+
+.rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 20px;
+}
+
+.rule {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.ruleNo {
   font-family: var(--font-mono);
   font-size: 14px;
   color: var(--text-muted);
 }
 
-.principleTitle {
-  flex: 1 1 340px;
-  margin: 0;
+.ruleText {
   font-family: var(--font-display);
-  font-size: clamp(26px, 3vw, 40px);
+  font-size: clamp(24px, 2.3vw, 32px);
   font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -.03em;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+  text-wrap: balance;
 }
 
-.principleText {
-  flex: 1 1 380px;
-  margin: 0;
-  color: var(--text-body);
+/* 04 · My intellectual interests */
+
+.interestsIntro {
+  margin: 0 0 40px;
+  max-width: 820px;
+  font-size: clamp(18px, 1.5vw, 21px);
+  color: var(--text-lead);
   text-wrap: pretty;
+}
+
+.topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.topic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 120px;
+  padding: 20px 28px;
+  text-align: left;
+  border-radius: 20px;
+}
+
+.topicLabel {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.2vw, 30px);
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.topicGlyph {
+  font-family: var(--font-display);
+  font-size: 64px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.topicStage {
+  min-height: 260px;
+  box-sizing: border-box;
+  padding: clamp(24px, 3.4vw, 48px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  font-size: clamp(18px, 1.5vw, 21px);
+  color: var(--text-lead);
+}
+
+.topicText {
+  margin: 0;
+  max-width: 900px;
+  text-wrap: pretty;
+}
+
+.riddles {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.riddlesLink {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 1px solid var(--acc);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.science {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 48px;
+  align-items: center;
+}
+
+.scienceText {
+  flex: 1 1 420px;
+}
+
+.atom {
+  flex: none;
+  fill: none;
+  stroke: var(--line-dashed);
+  stroke-width: 1.5;
+}
+
+.nucleus {
+  fill: var(--acc);
+  stroke: none;
+}
+
+.electron {
+  fill: var(--text);
+  stroke: none;
+}
+
+.interestsText {
+  margin: 40px 0 0;
+  max-width: 820px;
+  font-size: clamp(18px, 1.5vw, 21px);
+  color: var(--text-lead);
+  text-wrap: pretty;
+}
+
+.interestsLine {
+  margin: 40px 0 0;
+  max-width: 1100px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(28px, 4vw, 56px);
+  line-height: 1.05;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+
+/* Closing */
+
+.closing {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding-top: 48px;
+  border-top: 1px solid var(--line);
+}
+
+.closingText {
+  margin: 0;
+  max-width: 760px;
+  font-size: clamp(18px, 1.5vw, 21px);
+  color: var(--text-lead);
+  text-wrap: pretty;
+}
+
+.closingLine {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(36px, 7.4vw, 116px);
+  line-height: .95;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+
+.getInTouch {
+  align-self: flex-start;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+  border-radius: 999px;
+  border: 1px solid var(--acc);
+  background: var(--acc);
+  color: var(--bg);
+  font-weight: 600;
 }
