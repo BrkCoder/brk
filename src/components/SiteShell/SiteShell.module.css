@@ -1,0 +1,88 @@
+/* The frame the About, Blog, Beyond code and Mind games pages share. */
+
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.55;
+  /* `clip`, not the design's `hidden`, for the same reason as on Home: see App.module.css. */
+  overflow-x: clip;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px var(--gutter);
+}
+
+.logo {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 500;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  font-size: 15px;
+}
+
+.link {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.current {
+  color: var(--acc);
+}
+
+/* These pages' button behaviour; Mind games passes its own. */
+.btn {
+  transition: transform .25s;
+}
+.btn:hover {
+  transform: translateY(-3px);
+}
+
+.contact {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  margin: var(--footer-gap) var(--gutter) 0;
+  padding: 24px 0 48px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  color: var(--text);
+}

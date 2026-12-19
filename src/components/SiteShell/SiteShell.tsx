@@ -1,0 +1,43 @@
+import type { CSSProperties, ReactNode } from 'react'
+import { HOME_HREF, PAGES, type PageId } from '../../lib/routes.ts'
+import ui from '../../styles/ui.module.css'
+import styles from './SiteShell.module.css'
+
+type Props = {
+  current: PageId
+  /** Space above the footer: 96px on Blog, 104px on the other pages. */
+  footerGap: 96 | 104
+  /** The button class for the Contact link, when a page styles its buttons differently. */
+  btnClassName?: string
+  children: ReactNode
+}
+
+export function SiteShell({ current, footerGap, btnClassName = styles.btn, children }: Props) {
+  return (
+    <div className={styles.page} style={{ '--footer-gap': `${footerGap}px` } as CSSProperties}>
+      <header className={styles.header}>
+        <a href={HOME_HREF} className={`${ui.lnk} ${styles.logo}`}>
+          barak<span className={ui.acc}>.</span>inbal
+        </a>
+        <nav aria-label="Site" className={styles.nav}>
+          <a href={HOME_HREF} className={`${ui.lnk} ${styles.link}`}>Home</a>
+          {PAGES.map((page) => page.id === current
+            ? <a key={page.id} href={page.href} aria-current="page" className={`${styles.link} ${styles.current}`}>{page.label}</a>
+            : <a key={page.id} href={page.href} className={`${ui.lnk} ${styles.link}`}>{page.label}</a>)}
+          <a href="mailto:baribarakinbal@gmail.com" className={`${btnClassName} ${styles.contact}`}>Contact</a>
+        </nav>
+      </header>
+
+      {children}
+
+      <footer className={styles.footer}>
+        <span>© 2026 Bari Barak Inbal</span>
+        <div className={styles.footerLinks}>
+          <a href="https://github.com/BrkCoder" className={`${ui.lnk} ${styles.link}`}>GitHub ↗</a>
+          <a href="https://www.linkedin.com/in/bari-inbal-09205556/" className={`${ui.lnk} ${styles.link}`}>LinkedIn ↗</a>
+          <a href={HOME_HREF} className={`${ui.lnk} ${styles.link}`}>Back home →</a>
+        </div>
+      </footer>
+    </div>
+  )
+}

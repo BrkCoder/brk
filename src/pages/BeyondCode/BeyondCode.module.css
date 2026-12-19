@@ -1,0 +1,212 @@
+/* Every value is copied from the Beyond code page of design/Barak Inbal — Dev Profile - Site.html. */
+
+/* Entrance animations. The delays further down rely on coming after these. */
+.mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: .08em;
+}
+.up {
+  display: inline-block;
+  animation: up 1s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes up {
+  from {
+    transform: translateY(115%);
+  }
+}
+.fade {
+  animation: fade 1s ease both;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/*
+ * Hover effects. The design's stylesheet also turns a card's border, a hobby
+ * letter and a chip's border accent on hover, but the export's inline styles
+ * override those declarations, so they never show; they are left out to match.
+ */
+.card {
+  transition: transform .4s cubic-bezier(.2, .8, .2, 1), border-color .4s;
+}
+.card:hover {
+  transform: translateY(-8px);
+}
+.num {
+  transition: color .4s, transform .4s cubic-bezier(.2, .8, .2, 1);
+}
+.card:hover .num {
+  transform: translateX(6px);
+}
+.chip {
+  transition: background .3s, color .3s, border-color .3s;
+}
+.chip:hover {
+  background: var(--acc);
+  color: var(--bg);
+}
+
+.hero {
+  padding: 96px var(--gutter) 88px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(52px, 11.5vw, 180px);
+  line-height: .9;
+  letter-spacing: -.05em;
+}
+
+.second {
+  animation-delay: .12s;
+}
+
+.intro {
+  margin: 0 0 12px;
+  max-width: 380px;
+  font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.4;
+  color: var(--text-lead);
+  animation-delay: .35s;
+  text-wrap: pretty;
+}
+
+.main {
+  padding: 0 var(--gutter);
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 104px;
+}
+
+.sectionTitle {
+  margin: 0 0 28px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--acc);
+}
+
+.projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 24px;
+}
+
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(24px, 3vw, 40px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.projectMeta {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.projectMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.status {
+  padding: 4px 12px;
+  border: 1px solid var(--acc);
+  border-radius: 999px;
+  color: var(--acc);
+}
+
+.projectName {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(36px, 4.4vw, 60px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.03em;
+}
+
+.projectText {
+  margin: 0;
+  max-width: 520px;
+  color: var(--text-body);
+}
+
+.pretty {
+  text-wrap: pretty;
+}
+
+.hobbies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 24px;
+}
+
+.hobby {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.letter {
+  font-family: var(--font-display);
+  font-size: 72px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -.04em;
+  color: var(--line-dashed);
+}
+
+.hobbyName {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.hobbyText {
+  margin: 0;
+  color: var(--text-body);
+}
+
+.interests {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.6vw, 36px);
+  font-weight: 500;
+  letter-spacing: -.02em;
+}
+
+.interest {
+  padding: 10px 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}

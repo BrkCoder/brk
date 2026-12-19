@@ -1,0 +1,190 @@
+/* Every value is copied from the Blog page of design/Barak Inbal — Dev Profile - Site.html. */
+
+/* Entrance animations. The delays further down rely on coming after these. */
+.mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: .08em;
+}
+.up {
+  display: inline-block;
+  animation: up 1s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes up {
+  from {
+    transform: translateY(115%);
+  }
+}
+.fade {
+  animation: fade 1s ease both;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/*
+ * Hover effects. The design's stylesheet also turns a card's border and pads a
+ * row in on hover, but the export's inline borders and paddings override those
+ * rules, so they never show; they are left out to match.
+ */
+.card {
+  transition: transform .4s cubic-bezier(.2, .8, .2, 1), border-color .4s;
+}
+.card:hover {
+  transform: translateY(-8px);
+}
+.row {
+  transition: background .3s, padding .3s;
+}
+.row:hover {
+  background: var(--surface-hover);
+}
+.arr {
+  transition: transform .3s;
+}
+.row:hover .arr,
+.card:hover .arr {
+  transform: translateX(8px);
+  color: var(--acc);
+}
+
+.hero {
+  padding: 96px var(--gutter) 72px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(64px, 14vw, 220px);
+  line-height: .88;
+  letter-spacing: -.05em;
+}
+
+.intro {
+  margin: 0 0 12px;
+  max-width: 460px;
+  font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.4;
+  color: var(--text-lead);
+  animation-delay: .3s;
+  text-wrap: pretty;
+}
+
+.main {
+  padding: 0 var(--gutter);
+  flex-grow: 1;
+}
+
+.latest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 48px;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: clamp(24px, 4vw, 48px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  animation-delay: .45s;
+}
+
+.latestText {
+  flex: 1 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.latestMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.latestTag {
+  color: var(--acc);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.latestTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(30px, 4vw, 56px);
+  line-height: 1.02;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+
+.latestSummary {
+  margin: 0;
+  max-width: 640px;
+  color: var(--text-body);
+}
+
+.latestArrow {
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 1;
+}
+
+.listTitle {
+  margin: 88px 0 24px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.post {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 40px;
+  padding: 28px 0;
+  border-top: 1px solid var(--line);
+  border-radius: 4px;
+}
+.post:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.postDate {
+  flex: 0 0 150px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.postTitle {
+  flex: 1 1 360px;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.2vw, 30px);
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.postMeta {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.postArrow {
+  font-size: 24px;
+}

@@ -48,17 +48,19 @@ npm run dev        # http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Start the dev server with hot reload |
-| `npm run build` | Type-check and build to `dist/` |
+| `npm run build` | Type-check and build to `dist/` (Home only) |
+| `npm run build:drafts` | The same, with the draft pages included |
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | Lint with oxlint |
-| `npm run compare` | Build, then diff it against the design (see below) |
+| `npm run compare` | Build with the drafts, then diff it against the design (see below) |
 | `npm run deploy` | Build and deploy to Cloudflare Workers |
 
 ## 🗂 Structure
 
 ```
 src/
-├── components/     Header · Hero · Stats · Work · Stack · Experience · Contact
+├── components/     Header · Hero · Stats · Work · Stack · Experience · Contact · SiteShell
+├── pages/          About · Blog · BeyondCode · MindGames (draft pages, one entry each)
 ├── hooks/          useDotField (hero canvas) · useCountUp (stats)
 ├── styles/         tokens · fonts · global · shared ui
 └── assets/         self-hosted fonts · The Holy Grill screenshots
@@ -67,19 +69,21 @@ design/             the original design export, the source of truth for layout a
 tests/visual/       the design-vs-build comparison
 ```
 
+About, Blog, Beyond code and Mind games are served at `/about/`, `/blog/`, `/beyond-code/` and `/mind-games/`. They still carry placeholder copy from the design, so they are drafts: the dev server and `npm run build:drafts` include them, while `npm run build` and `npm run deploy` leave them out, along with Home's links to them.
+
 Colours, fonts and the accent live as CSS variables in [`src/styles/tokens.css`](src/styles/tokens.css). Change `--acc` to re-theme the whole site.
 
 ## 🔍 Visual testing
 
-`npm run compare` opens the design export and the production build side by side in headless Chromium, freezes both at the same moment, and checks:
+`npm run compare` opens each page of the design export (Home and the four draft pages) and the build side by side in headless Chromium, freezes both at the same moment, and checks:
 
 - **Pixels:** full-page screenshots at 1440px and 390px, with and without reduced motion
 - **Styles:** every computed style and box of every element
-- **Interactions:** hover states, scroll reveals, and touch behaviour
+- **Interactions:** hover states, scroll reveals, touch behaviour, and every Mind games state (countdown, riddle, hints, guess, answer, age filters)
 
 The wording on the site follows my CV rather than the export, so the script first fills the export with the site's current text. That way it compares layout and styling, not copy. The featured project card, which the design doesn't have, is set aside and checked on its own.
 
-It exits non-zero on any difference. Screenshots and side-by-side images land in `tests/visual/output/`. Add `COMPARE_SCALE=2` to check at retina resolution.
+It exits non-zero on any difference. Screenshots and side-by-side images land in `tests/visual/output/`. Add `COMPARE_SCALE=2` to check at retina resolution, or `COMPARE_ONLY=blog,about` to compare only some pages.
 
 ## ☁️ Deploy
 

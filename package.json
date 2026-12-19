@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:drafts": "tsc -b && vite build --mode drafts",
     "lint": "oxlint",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
-    "compare": "npm run build && node tests/visual/compare.mjs"
+    "compare": "npm run build:drafts && node tests/visual/compare.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

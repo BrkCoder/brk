@@ -1,9 +1,15 @@
 /**
- * Compares the production build in ./dist against the exported design.
+ * Compares the build in ./dist, with the draft pages included, against the
+ * exported design.
  *
  *   npm run compare
  *
- * For each viewport width and motion preference it loads both pages, freezes
+ * The export is a board of five pages: Profile site (Home), Blog, Beyond code,
+ * About and Mind games. Each is a bundle of its own inside the board's bundle;
+ * they are unpacked to tests/visual/output/reference-<page>.html and each is
+ * compared with its page in the build.
+ *
+ * For each page, viewport width and motion preference it loads both, freezes
  * them at the same instant, and checks three things:
  *
  *   1. pixels      full-page screenshots must be identical
@@ -32,10 +38,23 @@
  * app, while the layout and styling still come from the export and are
  * compared exactly.
  *
+ * The draft pages follow the export as rendered. Where the export's stylesheet
+ * declares a hover effect that its inline styles override (card borders, row
+ * insets, some accent colours), the effect never shows there and the build
+ * leaves it out too, so those hovers compare equal.
+ *
+ * Mind games is interactive. Beyond its first frame (the countdown), each
+ * state is compared too: the riddle open, each hint, a guess, the answer, and
+ * each age filter.
+ *
+ * Links between pages differ by design: the export's "About.dc.html" is the
+ * build's "/about/", and so on (LINK_MAP).
+ *
  * Screenshots, diffs and labelled side-by-sides go to tests/visual/output.
  * Exits non-zero if anything else differs.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import pixelmatch from 'pixelmatch'
@@ -45,10 +64,16 @@ import { preview } from 'vite'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const outDir = path.join(root, 'tests/visual/output')
-const exportPath = path.join(root, 'design/Barak Inbal — Dev Profile.html')
-/** The page the build is compared against: the export, with its Experience rows re-filled. */
-const referencePath = path.join(outDir, 'reference.html')
-const referenceUrl = pathToFileURL(referencePath).href
+const exportPath = path.join(root, 'design/Barak Inbal — Dev Profile - Site.html')
+const referenceUrl = (slug) => pathToFileURL(path.join(outDir, `reference-${slug}.html`)).href
+
+/**
+ * `COMPARE_ONLY=mind-games npm run compare` compares only the named pages
+ * (comma-separated slugs), and skips Home's build-only checks unless Home is
+ * among them. `COMPARE_STATES=guess,answer` limits Mind games to those states.
+ */
+const ONLY = process.env.COMPARE_ONLY?.split(',').filter(Boolean)
+const ONLY_STATES = process.env.COMPARE_STATES?.split(',').filter(Boolean)
 
 const WIDTHS = [1440, 390]
 const MODES = ['motion', 'reduced']
@@ -64,24 +89,33 @@ const FRAME_MS = 1000 / 60
  * reveals track the viewport.
  */
 const INTENDED_STYLES = new Map([
-  ['#top overflow-x', 'hidden vs clip'],
-  ['#top overflow-y', 'auto vs visible'],
+  ['page overflow-x', 'hidden vs clip'],
+  ['page overflow-y', 'auto vs visible'],
   // The same change, as the browser reports it under the logical properties.
-  ['#top overflow-inline', 'hidden vs clip'],
-  ['#top overflow-block', 'auto vs visible'],
+  ['page overflow-inline', 'hidden vs clip'],
+  ['page overflow-block', 'auto vs visible'],
 ])
 
 /**
- * Attribute differences that are intended, as export -> build, in the
+ * Attribute differences that are intended on Home, as export -> build, in the
  * "id|href|aria-label|aria-hidden" form the snapshot records. The export's
  * "Download CV" only scrolls to the footer; the build downloads the CV.
  */
-const INTENDED_ATTRS = new Map([
+const HOME_INTENDED_ATTRS = new Map([
   ['|#cv||', '|/Bari_Inbal_Full_Stack_CV.pdf||'],
 ])
 
-/** Elements that reveal on scroll, one per section that uses the effect. */
-const REVEALS = [
+/** The export's links between pages, and where they lead in the build. */
+const LINK_MAP = new Map([
+  ['Main.dc.html', '/'],
+  ['About.dc.html', '/about/'],
+  ['Blog.dc.html', '/blog/'],
+  ['Beyond.dc.html', '/beyond-code/'],
+  ['Games.dc.html', '/mind-games/'],
+])
+
+/** Home's elements that reveal on scroll, one per section that uses the effect. */
+const HOME_REVEALS = [
   '#work > div:first-child',
   '#work article[data-not-in-design]',
   '#work article:not([data-not-in-design]) + article',
@@ -97,10 +131,11 @@ const REVEALS = [
  * pointer goes. `intended` lists values the build must show where the export
  * shows something else; those hovers are not compared pixel for pixel.
  */
-const HOVERS = [
+const HOME_HOVERS = [
   { name: 'logo link', target: 'header > a' },
   { name: 'nav link', target: 'header nav a:nth-child(1)' },
-  { name: 'nav contact button', target: 'header nav a:nth-child(4)' },
+  { name: 'nav page link', target: 'header nav a[href="/blog/"], header nav a[href="Blog.dc.html"]' },
+  { name: 'nav contact button', target: 'header nav a:last-child' },
   { name: 'hero primary button', target: 'section:first-of-type a[href^="mailto:"]' },
   { name: 'hero secondary button', target: 'section:first-of-type a:not([href^="mailto:"])' },
   { name: 'all-repos link', target: '#work > div:first-child a' },
@@ -121,6 +156,106 @@ const HOVERS = [
   { name: 'footer link', target: '#contact footer a:nth-child(1)' },
 ]
 
+/** Hovers the four draft pages share: their header and footer. */
+const SHELL_HOVERS = [
+  { name: 'logo link', target: 'header > a' },
+  { name: 'nav link', target: 'header nav a:nth-child(1)' },
+  { name: 'nav contact button', target: 'header nav a:last-child' },
+  { name: 'footer link', target: 'footer a:nth-child(1)' },
+]
+
+/** Opens the Mind games riddle: runs the countdown out. */
+const openRiddle = async (page) => {
+  await page.evaluate(([frames, frameMs]) => window.__stepFrames(frames, frameMs), [Math.round(13000 / FRAME_MS), FRAME_MS])
+  await page.waitForTimeout(200)
+}
+const click = (name) => async (page) => {
+  await page.getByRole('button', { name }).click()
+  await page.waitForTimeout(150)
+}
+
+/**
+ * The pages to compare. `board` is the page's title on the export's board,
+ * `path` where the build serves it, `root` the page's outermost element on
+ * each side.
+ */
+const PAGES = [
+  {
+    slug: 'home',
+    board: 'Profile site',
+    path: '/',
+    root: { reference: '#top', build: '#top' },
+    intendedAttrs: HOME_INTENDED_ATTRS,
+    hovers: HOME_HOVERS,
+    reveals: HOME_REVEALS,
+  },
+  {
+    slug: 'blog',
+    board: 'Blog',
+    path: '/blog/',
+    root: { reference: '.sc-host > div', build: '#root > div' },
+    hovers: [
+      ...SHELL_HOVERS,
+      { name: 'latest post card', target: 'main > a:first-child', over: 'main > a:first-child h2' },
+      { name: 'post row', target: 'main > a:nth-of-type(2)', over: 'main > a:nth-of-type(2) span:nth-child(2)' },
+    ],
+    reveals: ['main > a:nth-of-type(3)', 'main > a:last-child'],
+  },
+  {
+    slug: 'beyond-code',
+    board: 'Beyond code',
+    path: '/beyond-code/',
+    root: { reference: '.sc-host > div', build: '#root > div' },
+    hovers: [
+      ...SHELL_HOVERS,
+      { name: 'project card', target: 'main section:nth-of-type(1) article', over: 'main section:nth-of-type(1) article h3' },
+      { name: 'hobby card', target: 'main section:nth-of-type(2) article', over: 'main section:nth-of-type(2) article h3' },
+      { name: 'interest chip', target: 'main li' },
+    ],
+    reveals: ['main section:nth-of-type(2) article', 'main section:nth-of-type(3) ul'],
+  },
+  {
+    slug: 'about',
+    board: 'About',
+    path: '/about/',
+    root: { reference: '.sc-host > div', build: '#root > div' },
+    hovers: [
+      ...SHELL_HOVERS,
+      { name: 'timeline stop', target: 'main ol li', over: 'main ol li strong' },
+      { name: 'principle row', target: 'main section:nth-of-type(3) > div:nth-of-type(2)', over: 'main section:nth-of-type(3) > div:nth-of-type(2) h3' },
+    ],
+    reveals: ['main section:nth-of-type(2) ol li', 'main section:nth-of-type(3) > div:last-child'],
+  },
+  {
+    slug: 'mind-games',
+    board: 'Mind games',
+    path: '/mind-games/',
+    root: { reference: '.sc-host > div', build: '#root > div' },
+    hovers: [
+      ...SHELL_HOVERS,
+      { name: 'age filter', target: 'main [role="group"] button:nth-child(2)' },
+      { name: 'past riddle card', target: 'main section:nth-of-type(2) a', over: 'main section:nth-of-type(2) a h3' },
+      { name: 'hint button', target: 'main section:first-child button:first-child', prepare: openRiddle },
+      { name: 'guess button', target: 'main section:first-child button:last-child', prepare: openRiddle },
+    ],
+    reveals: [],
+    // The page's states after its first frame, each reached from a fresh load.
+    states: [
+      { name: 'open', steps: [openRiddle] },
+      { name: 'hint-1', steps: [openRiddle, click(/Use hint 1/)] },
+      { name: 'hint-2', steps: [openRiddle, click(/Use hint 1/), click(/Use hint 2/)] },
+      { name: 'hint-3', steps: [openRiddle, click(/Use hint 1/), click(/Use hint 2/), click(/Use hint 3/)] },
+      { name: 'guess', steps: [openRiddle, click('I have a guess')] },
+      { name: 'answer', steps: [openRiddle, click('I have a guess'), click('Reveal the answer')] },
+      { name: 'answer-after-hint', steps: [openRiddle, click(/Use hint 1/), click('I have a guess'), click('Reveal the answer')] },
+      { name: 'play-again', steps: [openRiddle, click(/Use hint 1/), click('I have a guess'), click('Reveal the answer'), click('Play again')] },
+      { name: 'filter-kids', steps: [openRiddle, click('Kids')] },
+      { name: 'filter-teens', steps: [openRiddle, click('Teens')] },
+      { name: 'filter-adults', steps: [openRiddle, click('Adults')] },
+    ],
+  },
+]
+
 /**
  * Replaces requestAnimationFrame and performance.now with a clock that only
  * advances when the test steps it, so script-driven animation (the count-up,
@@ -130,6 +265,16 @@ function installVirtualClock() {
   let now = 0
   let nextId = 0
   const queue = new Map()
+  // Intervals too (the Mind games countdown), so they tick with the frames.
+  const intervals = new Map()
+  window.setInterval = (callback, ms = 0, ...args) => {
+    const every = Math.max(1, Number(ms) || 0)
+    intervals.set(++nextId, { callback, every, due: now + every, args })
+    return nextId
+  }
+  window.clearInterval = (id) => {
+    intervals.delete(id)
+  }
   window.requestAnimationFrame = (callback) => {
     queue.set(++nextId, callback)
     return nextId
@@ -141,6 +286,12 @@ function installVirtualClock() {
   window.__stepFrames = (count, frameMs) => {
     for (let i = 0; i < count; i++) {
       now += frameMs
+      for (const [id, interval] of [...intervals]) {
+        while (intervals.get(id) === interval && interval.due <= now) {
+          interval.due += interval.every
+          interval.callback(...interval.args)
+        }
+      }
       const callbacks = [...queue.values()]
       queue.clear()
       for (const callback of callbacks) callback(now)
@@ -160,18 +311,23 @@ function hideAdditions() {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
 }
 
-/** Pins every time-based CSS animation to the same moment. Scroll-driven ones are left alone. */
+/**
+ * Pins every time-based CSS animation to the same moment, and jumps running
+ * transitions to their end. Scroll-driven animations are left alone.
+ */
 function freezeCssAnimations(atMs) {
   for (const animation of document.getAnimations()) {
-    if (animation.timeline instanceof DocumentTimeline && animation instanceof CSSAnimation) {
+    if (animation instanceof CSSTransition) {
+      animation.finish()
+    } else if (animation.timeline instanceof DocumentTimeline && animation instanceof CSSAnimation) {
       animation.pause()
       animation.currentTime = atMs
     }
   }
 }
 
-/** Every element under #top: its text, its box, and all of its computed styles. */
-function snapshotDom() {
+/** Every element under the page's root: its text, its box, and all of its computed styles. */
+function snapshotDom(rootSelector) {
   const round = (n) => Math.round(n * 100) / 100
   // CSS Modules rename keyframes (_pulse_1eiss_21); map them back to compare.
   const plainName = (value) => value.replace(/_([A-Za-z]+)_[a-z0-9]+_\d+/g, '$1')
@@ -198,10 +354,11 @@ function snapshotDom() {
     const rect = el.getBoundingClientRect()
     out.push({
       trail,
+      // Joined without a separator: React may split one run of text into several nodes.
       text: [...el.childNodes]
         .filter((n) => n.nodeType === Node.TEXT_NODE || isWrapper(n))
         .map((n) => (isWrapper(n) ? n.textContent : n.nodeValue))
-        .join('|'),
+        .join(''),
       attrs: ['id', 'href', 'aria-label', 'aria-hidden'].map((a) => el.getAttribute(a)).join('|'),
       box: [round(rect.x), round(rect.y + window.scrollY), round(rect.width), round(rect.height)].join(' '),
       styles,
@@ -210,7 +367,7 @@ function snapshotDom() {
       .filter((child) => !isWrapper(child))
       .forEach((child, i) => walk(child, `${trail} > ${child.tagName.toLowerCase()}:nth-child(${i + 1})`))
   }
-  walk(document.querySelector('#top'), '#top')
+  walk(document.querySelector(rootSelector), 'page')
   return {
     elements: out,
     page: {
@@ -224,8 +381,31 @@ function snapshotDom() {
   }
 }
 
+/** Stretches the viewport to the whole document, so one screenshot covers the page. */
+async function stretchViewport(page, width) {
+  // From a normal height first: a page whose content shrank would otherwise
+  // stay as tall as the viewport its min-height: 100vh last saw.
+  await page.setViewportSize({ width, height: 900 })
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  await page.setViewportSize({ width, height })
+  await page.waitForTimeout(250)
+}
+
+/**
+ * Brings a page back to rest after an interaction: pointer away, animations
+ * frozen, viewport re-fitted. The resize comes after the freeze on purpose: it
+ * makes Chrome paint everything afresh. Otherwise a layer last drawn mid-way
+ * through a scale or blur can keep that raster after its animation has ended.
+ */
+async function settle(page, width) {
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(100)
+  await page.evaluate(freezeCssAnimations, FREEZE_MS)
+  await stretchViewport(page, width)
+}
+
 /** Opens a page, frozen at FREEZE_MS, with the viewport stretched to the whole document. */
-async function openFrozen(browser, url, width, mode) {
+async function openFrozen(browser, url, width, mode, rootSelector) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     deviceScaleFactor: SCALE,
@@ -240,14 +420,12 @@ async function openFrozen(browser, url, width, mode) {
   await page.addInitScript(installVirtualClock)
   await page.addInitScript(hideAdditions)
   await page.goto(url)
-  await page.waitForSelector('#top h1')
+  await page.waitForSelector(`${rootSelector} h1`)
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => document.fonts.status === 'loaded')
 
   // One tall viewport, so a single screenshot covers the page without scrolling.
-  const height = await page.evaluate(() => document.documentElement.scrollHeight)
-  await page.setViewportSize({ width, height })
-  await page.waitForTimeout(250)
+  await stretchViewport(page, width)
 
   await page.evaluate(([frames, frameMs]) => window.__stepFrames(frames, frameMs), [Math.round(FREEZE_MS / FRAME_MS), FRAME_MS])
   await page.evaluate(freezeCssAnimations, FREEZE_MS)
@@ -301,8 +479,15 @@ function diffImages(aBuffer, bBuffer) {
   }
 }
 
+/** The snapshot's attrs with the export's page links mapped to the build's. */
+function mapLinks(attrs) {
+  const parts = attrs.split('|')
+  if (LINK_MAP.has(parts[1])) parts[1] = LINK_MAP.get(parts[1])
+  return parts.join('|')
+}
+
 /** Lists where two DOM snapshots disagree, setting aside the intended differences. */
-function diffSnapshots(reference, build) {
+function diffSnapshots(reference, build, intendedAttrs = new Map()) {
   const findings = []
   const intended = []
   for (const key of Object.keys(reference.page)) {
@@ -321,7 +506,8 @@ function diffSnapshots(reference, build) {
     }
     for (const key of ['text', 'attrs', 'box']) {
       if (a[key] === b[key]) continue
-      if (key === 'attrs' && INTENDED_ATTRS.get(a.attrs) === b.attrs) intended.push(`${a.trail} attrs: ${a.attrs} vs ${b.attrs}`)
+      if (key === 'attrs' && intendedAttrs.get(a.attrs) === b.attrs) intended.push(`${a.trail} attrs: ${a.attrs} vs ${b.attrs}`)
+      else if (key === 'attrs' && mapLinks(a.attrs) === b.attrs) continue
       else findings.push(`${a.trail} ${key}: ${JSON.stringify(a[key])} vs ${JSON.stringify(b[key])}`)
     }
     for (const prop of new Set([...Object.keys(a.styles), ...Object.keys(b.styles)])) {
@@ -335,7 +521,7 @@ function diffSnapshots(reference, build) {
   for (const [key, difference] of INTENDED_STYLES) {
     if (!intended.includes(`${key}: ${difference}`)) findings.push(`expected ${key} to differ (${difference}), but it does not`)
   }
-  for (const [from, to] of INTENDED_ATTRS) {
+  for (const [from, to] of intendedAttrs) {
     if (!intended.some((entry) => entry.endsWith(`attrs: ${from} vs ${to}`))) findings.push(`expected attrs ${from} to become ${to}, but they did not`)
   }
   return { findings, intended, elements: count, properties: Object.keys(reference.elements[0].styles).length }
@@ -366,14 +552,18 @@ async function writeSideBySide(browser, name, width, caption) {
   await page.close()
 }
 
-async function comparePages(browser, buildUrl, width, mode) {
-  const name = `${width}-${mode}`
+async function comparePages(browser, buildUrl, pageSpec, width, mode, state) {
+  const name = [pageSpec.slug, width, mode, state?.name].filter(Boolean).join('-')
   const shots = {}
   const snapshots = {}
   const problems = []
-  for (const [label, url] of [['reference', referenceUrl], ['build', buildUrl]]) {
-    const opened = await openFrozen(browser, url, width, mode)
-    snapshots[label] = await opened.page.evaluate(snapshotDom)
+  for (const [label, url] of [['reference', referenceUrl(pageSpec.slug)], ['build', new URL(pageSpec.path, buildUrl).href]]) {
+    const opened = await openFrozen(browser, url, width, mode, pageSpec.root[label])
+    if (state) {
+      for (const step of state.steps) await step(opened.page)
+      await settle(opened.page, width)
+    }
+    snapshots[label] = await opened.page.evaluate(snapshotDom, pageSpec.root[label])
     shots[label] = await opened.page.screenshot()
     problems.push(...opened.problems.map((problem) => `${label}: ${problem}`))
     await writeFile(path.join(outDir, `${label}-${name}.png`), shots[label])
@@ -381,19 +571,24 @@ async function comparePages(browser, buildUrl, width, mode) {
   }
   const pixels = diffImages(shots.reference, shots.build)
   await writeFile(path.join(outDir, `diff-${name}.png`), pixels.image)
-  const styles = diffSnapshots(snapshots.reference, snapshots.build)
+  const styles = diffSnapshots(snapshots.reference, snapshots.build, pageSpec.intendedAttrs)
   const motionLabel = mode === 'reduced' ? 'prefers-reduced-motion: reduce' : `motion on, frozen at ${FREEZE_MS / 1000}s`
-  await writeSideBySide(browser, name, width, `${width}px wide · ${motionLabel} · ${pixels.differing} of ${pixels.total} pixels differ`)
+  const stateLabel = state ? ` · state: ${state.name}` : ''
+  await writeSideBySide(browser, name, width, `${pageSpec.board} · ${width}px wide · ${motionLabel}${stateLabel} · ${pixels.differing} of ${pixels.total} pixels differ`)
   return { name, pixels, styles, problems }
 }
 
-async function compareHovers(browser, buildUrl, width) {
+async function compareHovers(browser, buildUrl, pageSpec, width) {
   const watched = ['color', 'background-color', 'transform', 'border-top-color', 'padding-left', 'padding-right', 'opacity']
   const results = []
-  for (const hover of HOVERS) {
+  for (const hover of pageSpec.hovers) {
     const seen = {}
-    for (const [label, url] of [['reference', referenceUrl], ['build', buildUrl]]) {
-      const { context, page } = await openFrozen(browser, url, width, 'motion')
+    for (const [label, url] of [['reference', referenceUrl(pageSpec.slug)], ['build', new URL(pageSpec.path, buildUrl).href]]) {
+      const { context, page } = await openFrozen(browser, url, width, 'motion', pageSpec.root[label])
+      if (hover.prepare) {
+        await hover.prepare(page)
+        await settle(page, width)
+      }
       const target = page.locator(hover.target).first()
       const box = await target.boundingBox()
       await page.locator(hover.over ?? hover.target).first().hover()
@@ -422,7 +617,7 @@ async function compareHovers(browser, buildUrl, width) {
         .filter(([prop, value]) => seen.build.computed[prop] !== value)
         .map(([prop, value]) => `${prop}: expected ${value}, got ${seen.build.computed[prop]}`),
     ]
-    const slug = hover.name.replace(/\W+/g, '-')
+    const slug = `${pageSpec.slug}-${hover.name.replace(/\W+/g, '-')}`
     await writeFile(path.join(outDir, `hover-${width}-${slug}-reference.png`), seen.reference.shot)
     await writeFile(path.join(outDir, `hover-${width}-${slug}-build.png`), seen.build.shot)
 
@@ -442,14 +637,14 @@ async function compareHovers(browser, buildUrl, width) {
  * Checks, in the build, that each element fades and rises in as it scrolls
  * into a normal-height viewport, and sits still with reduced motion.
  */
-async function checkReveals(browser, buildUrl, width, mode) {
+async function checkReveals(browser, buildUrl, pageSpec, width, mode) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     reducedMotion: mode === 'reduced' ? 'reduce' : 'no-preference',
   })
   const page = await context.newPage()
-  await page.goto(buildUrl)
-  await page.waitForSelector('#top h1')
+  await page.goto(new URL(pageSpec.path, buildUrl).href)
+  await page.waitForSelector(`${pageSpec.root.build} h1`)
   await page.evaluate(() => document.fonts.ready)
   await page.addStyleTag({ content: 'html { scroll-behavior: auto !important }' })
 
@@ -468,7 +663,7 @@ async function checkReveals(browser, buildUrl, width, mode) {
   }
 
   const results = []
-  for (const selector of REVEALS) {
+  for (const selector of pageSpec.reveals) {
     const entering = await stateAt(selector, 8)
     const settled = await stateAt(selector, 700)
     const atRest = (state) => state.opacity === 1 && state.shift === 0
@@ -630,6 +825,28 @@ async function readContent(browser, buildUrl) {
 }
 
 /**
+ * Unpacks the export's board into its pages: board title -> the page's own
+ * bundle, a complete HTML document that opens on its own.
+ */
+function unpackBoard(exportHtml) {
+  const block = (type) => {
+    const match = new RegExp(`<script type="__bundler/${type}">([\\s\\S]*?)</script>`).exec(exportHtml)
+    if (!match) throw new Error(`the export has no __bundler/${type} block`)
+    return JSON.parse(match[1])
+  }
+  const manifest = block('manifest')
+  const board = block('template')
+  const pages = new Map()
+  for (const [, id, title] of board.matchAll(/<iframe src="about:blank#([0-9a-f-]{36})" title="([^"]*)"/g)) {
+    const entry = manifest[id]
+    if (!entry) throw new Error(`the export's board lists page "${title}", but its bundle is missing`)
+    const bytes = Buffer.from(entry.data, 'base64')
+    pages.set(title, (entry.compressed ? gunzipSync(bytes) : bytes).toString('utf8'))
+  }
+  return pages
+}
+
+/**
  * Returns the export's HTML with the CV-driven text re-filled from `content`.
  * Only text changes. Where the build has more items than the export (skill
  * groups, experience rows), each new one reuses the markup of one of the
@@ -743,72 +960,96 @@ function refillContent(exportHtml, content) {
   return exportHtml.slice(0, start) + '\n' + json + '\n  ' + exportHtml.slice(end)
 }
 
+/** Thrown to skip the rest of the checks when COMPARE_ONLY leaves them out. */
+class Skip extends Error {}
+
 await mkdir(outDir, { recursive: true })
 const server = await preview({ root, logLevel: 'silent', preview: { port: 4173, strictPort: false, open: false } })
 const buildUrl = server.resolvedUrls.local[0]
 const browser = await chromium.launch()
 let failed = false
+const report = (ok, line) => {
+  failed ||= !ok
+  console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${line}`)
+}
 
 try {
-  const content = await readContent(browser, buildUrl)
-  await writeFile(referencePath, refillContent(await readFile(exportPath, 'utf8'), content))
-  console.log(`export:    ${exportPath}`)
-  console.log(`reference: the export, re-filled with the build's title, hero intro, ${content.stats.length} stats, ${content.cards.length} work cards, ${content.marquee.length} marquee names, ${content.groups.length} skill groups and ${content.roles.length} experience rows`)
+  const board = unpackBoard(await readFile(exportPath, 'utf8'))
+  for (const pageSpec of PAGES) {
+    if (!board.has(pageSpec.board)) throw new Error(`the export has no "${pageSpec.board}" page`)
+  }
+  const unexpected = [...board.keys()].filter((title) => !PAGES.some((pageSpec) => pageSpec.board === title))
+  if (unexpected.length > 0) throw new Error(`the export has pages this script does not compare: ${unexpected.join(', ')}`)
+
+  const homeUrl = new URL('/', buildUrl).href
+  const content = await readContent(browser, homeUrl)
+  for (const pageSpec of PAGES) {
+    const html = board.get(pageSpec.board)
+    await writeFile(path.join(outDir, `reference-${pageSpec.slug}.html`), pageSpec.slug === 'home' ? refillContent(html, content) : html)
+  }
+  console.log(`export:    ${exportPath} (${board.size} pages: ${[...board.keys()].join(', ')})`)
+  console.log(`reference: each page as exported; Home re-filled with the build's title, hero intro, ${content.stats.length} stats, ${content.cards.length} work cards, ${content.marquee.length} marquee names, ${content.groups.length} skill groups and ${content.roles.length} experience rows`)
   console.log(`build:     ${buildUrl}`)
-  console.log(`scale:     ${SCALE}x\n`)
+  console.log(`scale:     ${SCALE}x`)
 
-  for (const width of WIDTHS) {
-    for (const mode of MODES) {
-      const { name, pixels, styles, problems } = await comparePages(browser, buildUrl, width, mode)
-      const pixelsOk = pixels.differing === 0 && pixels.sameSize
-      const stylesOk = styles.findings.length === 0
-      failed ||= !pixelsOk || !stylesOk || problems.length > 0
-      console.log(`[${name}] pixels: ${pixels.differing} of ${pixels.total} differ (max channel delta ${pixels.maxDelta}), size ${pixels.sizes} ${pixelsOk ? 'OK' : 'FAIL'}`)
-      console.log(`[${name}] styles: ${styles.findings.length} differences across ${styles.elements} elements x ${styles.properties} properties, plus ${styles.intended.length} intended ${stylesOk ? 'OK' : 'FAIL'}`)
-      for (const finding of styles.findings.slice(0, 40)) console.log(`    ${finding}`)
-      if (styles.findings.length > 40) console.log(`    ... and ${styles.findings.length - 40} more`)
-      for (const problem of problems) console.log(`    ${problem}`)
-    }
+  const comparePage = async (pageSpec, width, mode, state) => {
+    const { name, pixels, styles, problems } = await comparePages(browser, buildUrl, pageSpec, width, mode, state)
+    const pixelsOk = pixels.differing === 0 && pixels.sameSize
+    const stylesOk = styles.findings.length === 0
+    failed ||= !pixelsOk || !stylesOk || problems.length > 0
+    console.log(`[${name}] pixels: ${pixels.differing} of ${pixels.total} differ (max channel delta ${pixels.maxDelta}), size ${pixels.sizes} ${pixelsOk ? 'OK' : 'FAIL'}`)
+    console.log(`[${name}] styles: ${styles.findings.length} differences across ${styles.elements} elements x ${styles.properties} properties, plus ${styles.intended.length} intended ${stylesOk ? 'OK' : 'FAIL'}`)
+    for (const finding of styles.findings.slice(0, 40)) console.log(`    ${finding}`)
+    if (styles.findings.length > 40) console.log(`    ... and ${styles.findings.length - 40} more`)
+    for (const problem of problems) console.log(`    ${problem}`)
   }
 
-  for (const width of WIDTHS) {
-    console.log(`\n[${width}] hover states`)
-    for (const result of await compareHovers(browser, buildUrl, width)) {
-      failed ||= !result.ok
-      console.log(`  ${result.ok ? 'OK  ' : 'FAIL'} ${result.name}: ${result.detail}`)
+  for (const pageSpec of PAGES.filter((spec) => !ONLY || ONLY.includes(spec.slug))) {
+    console.log(`\n=== ${pageSpec.board} (${pageSpec.path})`)
+    for (const width of WIDTHS) {
+      for (const mode of MODES) await comparePage(pageSpec, width, mode)
+      // Interactive states, with motion on (reduced motion opens the riddle at once, as compared above).
+      for (const state of (pageSpec.states ?? []).filter((spec) => !ONLY_STATES || ONLY_STATES.includes(spec.name))) {
+        await comparePage(pageSpec, width, 'motion', state)
+      }
     }
-  }
 
-  for (const width of WIDTHS) {
-    for (const mode of MODES) {
-      console.log(`\n[${width}-${mode}] scroll reveals in the build`)
-      for (const result of await checkReveals(browser, buildUrl, width, mode)) {
-        failed ||= !result.ok
-        console.log(`  ${result.ok ? 'OK  ' : 'FAIL'} ${result.selector}: ${result.detail}`)
+    for (const width of WIDTHS) {
+      console.log(`\n[${pageSpec.slug}-${width}] hover states`)
+      for (const result of await compareHovers(browser, buildUrl, pageSpec, width)) report(result.ok, `${result.name}: ${result.detail}`)
+    }
+
+    if (pageSpec.reveals.length > 0) {
+      for (const width of WIDTHS) {
+        for (const mode of MODES) {
+          console.log(`\n[${pageSpec.slug}-${width}-${mode}] scroll reveals in the build`)
+          for (const result of await checkReveals(browser, buildUrl, pageSpec, width, mode)) report(result.ok, `${result.selector}: ${result.detail}`)
+        }
       }
     }
   }
 
+  if (ONLY && !ONLY.includes('home')) throw new Skip()
+  console.log('\n=== Home, build-only checks')
   console.log('\n[390-touch] experience row on a touch phone, in the build')
-  const touch = await checkTouchRow(browser, buildUrl)
-  failed ||= !touch.ok
-  console.log(`  ${touch.ok ? 'OK  ' : 'FAIL'} ${touch.detail}`)
+  const touch = await checkTouchRow(browser, homeUrl)
+  report(touch.ok, touch.detail)
 
   for (const width of WIDTHS) {
     console.log(`\n[${width}] featured project card, in the build`)
-    const featured = await checkFeatured(browser, buildUrl, width)
-    failed ||= !featured.ok
-    console.log(`  ${featured.ok ? 'OK  ' : 'FAIL'} ${featured.detail}`)
+    const featured = await checkFeatured(browser, homeUrl, width)
+    report(featured.ok, featured.detail)
   }
 
   console.log('\n[1440] Download CV button, in the build')
-  const cv = await checkCvDownload(browser, buildUrl)
-  failed ||= !cv.ok
-  console.log(`  ${cv.ok ? 'OK  ' : 'FAIL'} ${cv.detail}`)
+  const cv = await checkCvDownload(browser, homeUrl)
+  report(cv.ok, cv.detail)
+} catch (error) {
+  if (!(error instanceof Skip)) throw error
 } finally {
   await browser.close()
   await server.close()
 }
 
-console.log(failed ? '\nFAIL: the build does not match the design.' : '\nPASS: the build matches the design, with the three intended effects live.')
+console.log(failed ? '\nFAIL: the build does not match the design.' : '\nPASS: the build matches the design, with the intended differences in place.')
 process.exit(failed ? 1 : 0)

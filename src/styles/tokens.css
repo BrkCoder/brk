@@ -1,4 +1,4 @@
-/* Design tokens. Every value is copied from design/Barak Inbal — Dev Profile.html. */
+/* Design tokens. Every value is copied from design/Barak Inbal — Dev Profile - Site.html. */
 :root {
   /* Accent: the design's one configurable colour. */
   --acc: #FF5B2E;
@@ -8,6 +8,7 @@
   --surface: #141415;
   --surface-sunken: #101011;
   --surface-hover: #151516;
+  --surface-placeholder: #1A1A1B;
 
   /* Text */
   --text: #EFECE4;
