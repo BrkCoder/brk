@@ -25,6 +25,11 @@
  * marked data-not-in-design. It is hidden while the two pages are compared, so
  * the rest must still match, and it is checked on its own.
  *
+ * The wording of the Experience rows follows the CV, not the export. So the
+ * reference is the export with those rows re-filled from the build's text:
+ * the words come from the app, while every row's layout and styling still
+ * come from the export and are compared exactly.
+ *
  * Screenshots, diffs and labelled side-by-sides go to tests/visual/output.
  * Exits non-zero if anything else differs.
  */
@@ -38,7 +43,10 @@ import { preview } from 'vite'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const outDir = path.join(root, 'tests/visual/output')
-const referenceUrl = pathToFileURL(path.join(root, 'design/Barak Inbal — Dev Profile.html')).href
+const exportPath = path.join(root, 'design/Barak Inbal — Dev Profile.html')
+/** The page the build is compared against: the export, with its Experience rows re-filled. */
+const referencePath = path.join(outDir, 'reference.html')
+const referenceUrl = pathToFileURL(referencePath).href
 
 const WIDTHS = [1440, 390]
 const MODES = ['motion', 'reduced']
@@ -566,6 +574,57 @@ async function checkCvDownload(browser, buildUrl) {
   return { ok, detail: `saved as ${download.suggestedFilename()}, ${saved.length} bytes, ${saved.equals(expected) ? 'identical to' : 'DIFFERENT from'} public/Bari_Inbal_Full_Stack_CV.pdf` }
 }
 
+/** Reads the Experience rows' text from the build. */
+async function readRoles(browser, buildUrl) {
+  const page = await browser.newPage()
+  await page.goto(buildUrl)
+  await page.waitForSelector('#experience h3')
+  const roles = await page.$$eval('#experience > div', (rows) => rows.map((row) => ({
+    years: row.children[0].textContent,
+    company: row.querySelector('h3').textContent,
+    position: row.children[1].children[1].textContent,
+    summary: row.querySelector('p').textContent,
+  })))
+  await page.close()
+  return roles
+}
+
+/**
+ * Returns the export's HTML with its Experience rows re-filled from `roles`.
+ * Each new row reuses the markup of one of the export's own rows, so the
+ * styling is the export's: the first row (accent dates), the last row (closing
+ * border, default text wrapping), or a middle row for the rest.
+ */
+function refillExperience(exportHtml, roles) {
+  // The export keeps its page as a JSON string in a script tag, unpacked on load.
+  const open = '<script type="__bundler/template">'
+  const start = exportHtml.indexOf(open) + open.length
+  const end = exportHtml.indexOf('</script>', start)
+  const template = JSON.parse(exportHtml.slice(start, end))
+
+  const sectionStart = template.indexOf('<section id="experience"')
+  const sectionEnd = template.indexOf('</section>', sectionStart)
+  const section = template.slice(sectionStart, sectionEnd)
+  // One row: its opening markup, then dates, company, position and summary, each followed by markup.
+  const rowPattern = /(<div class="row rv"[^>]*>\s*<div[^>]*>)([^<]*)(<\/div>\s*<div[^>]*><h3[^>]*>)([^<]*)(<\/h3><div[^>]*>)([^<]*)(<\/div><\/div>\s*<p[^>]*>)([^<]*)(<\/p>\s*<\/div>)/g
+  const rows = [...section.matchAll(rowPattern)]
+  if (rows.length < 3) throw new Error(`expected the export's Experience rows, found ${rows.length}`)
+
+  const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const fill = (row, role) => row[1] + escape(role.years) + row[3] + escape(role.company) + row[5] + escape(role.position) + row[7] + escape(role.summary) + row[9]
+  const refilled = roles
+    .map((role, i) => fill(i === 0 ? rows[0] : i === roles.length - 1 ? rows.at(-1) : rows[1], role))
+    .join('\n\n')
+
+  const rowsStart = rows[0].index
+  const rowsEnd = rows.at(-1).index + rows.at(-1)[0].length
+  const newSection = section.slice(0, rowsStart) + refilled + section.slice(rowsEnd)
+  const newTemplate = template.slice(0, sectionStart) + newSection + template.slice(sectionEnd)
+  // "</" must stay escaped inside the script tag, as the export has it.
+  const json = JSON.stringify(newTemplate).replaceAll('</', '<\\u002F')
+  return { html: exportHtml.slice(0, start) + '\n' + json + '\n  ' + exportHtml.slice(end), exportRows: rows.length }
+}
+
 await mkdir(outDir, { recursive: true })
 const server = await preview({ root, logLevel: 'silent', preview: { port: 4173, strictPort: false, open: false } })
 const buildUrl = server.resolvedUrls.local[0]
@@ -573,7 +632,11 @@ const browser = await chromium.launch()
 let failed = false
 
 try {
-  console.log(`reference: ${referenceUrl}`)
+  const roles = await readRoles(browser, buildUrl)
+  const refill = refillExperience(await readFile(exportPath, 'utf8'), roles)
+  await writeFile(referencePath, refill.html)
+  console.log(`export:    ${exportPath}`)
+  console.log(`reference: the export with its ${refill.exportRows} Experience rows re-filled by the build's ${roles.length}`)
   console.log(`build:     ${buildUrl}`)
   console.log(`scale:     ${SCALE}x\n`)
 
