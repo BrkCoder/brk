@@ -2,12 +2,18 @@ import { Fragment } from 'react'
 import ui from '../../styles/ui.module.css'
 import styles from './Stack.module.css'
 
-const MARQUEE = ['Angular', 'React', 'TypeScript', 'RxJS', 'NgRx', 'Node.js', 'Playwright']
+const MARQUEE = ['React', 'TypeScript', 'Next.js', 'Node.js', 'Python', 'PostgreSQL', 'Playwright']
 
+/** The CV's technical skills, group by group. */
 const GROUPS = [
-  { title: 'Frontend', items: 'Angular, React, TypeScript, RxJS, NgRx, HTML/CSS, SCSS' },
-  { title: 'Backend', items: 'Node.js, C#/.NET, Python, REST APIs, Shopify GraphQL' },
-  { title: 'Tooling', items: 'Git, npm, Playwright, Jest, Cypress, CircleCI, Codacy' },
+  { title: 'Frontend', items: 'React 19, TypeScript, JavaScript, Next.js 16, Angular, Redux, Zustand, Tailwind CSS' },
+  { title: 'Backend and APIs', items: 'Node.js, Express, Fastify, Python, FastAPI, C#/.NET, Java, REST APIs, GraphQL' },
+  { title: 'Data and messaging', items: 'PostgreSQL, Supabase, Drizzle ORM, SQL Server, MongoDB, Kafka, RabbitMQ' },
+  { title: 'Architecture', items: 'Event-driven microservices, transactional outbox, typed repositories, offline queues' },
+  { title: 'Mobile web', items: 'Progressive web apps (PWAs), service workers, IndexedDB, Web Push, WebSockets' },
+  { title: 'Testing', items: 'Playwright, Vitest, axe-core, Jest, Cypress, database access tests' },
+  { title: 'Delivery', items: 'GitHub Actions, CI/CD, Docker, Kubernetes, Azure, Vercel' },
+  { title: 'AI tools', items: 'Claude Code, Conductor, Superset, Ollama' },
 ]
 
 export function Stack() {

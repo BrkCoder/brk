@@ -19,7 +19,8 @@ export function Hero() {
       </h1>
       <div className={`${styles.fade} ${styles.intro}`}>
         <p className={styles.lead}>
-          Web developer building data-heavy product UIs with <strong>Angular, React and TypeScript</strong> — and publishing reusable components on npm.
+          {/* \u2060 is a zero-width word joiner: it stops the line breaking inside "real-time". */}
+          {'Full-stack engineer with 12+ years building web applications for SaaS, commerce and real-\u2060time monitoring with '}<strong>React, TypeScript, Node.js and Python</strong>.
         </p>
         <div className={styles.actions}>
           <a href="mailto:baribarakinbal@gmail.com" className={`${ui.btn} ${styles.cta} ${styles.primary}`}>Get in touch</a>
