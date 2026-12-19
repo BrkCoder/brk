@@ -2,8 +2,8 @@
 
 # barak.inbal
 
-**Personal profile site of Bari Barak Inbal, web developer.**
-One page, dark, fast, and pixel-identical to its design.
+**Personal profile site of Bari Barak Inbal, full-stack engineer.**
+12+ years building web applications with React, TypeScript, Node.js and Python.
 
 ![React](https://img.shields.io/badge/React_19-0C0C0D?style=flat-square&logo=react&logoColor=FF5B2E)
 ![TypeScript](https://img.shields.io/badge/TypeScript_7-0C0C0D?style=flat-square&logo=typescript&logoColor=FF5B2E)
@@ -17,13 +17,22 @@ One page, dark, fast, and pixel-identical to its design.
 
 ---
 
+## 📌 What's on it
+
+One dark, fast page, with content that follows my CV:
+
+- **Featured project:** [The Holy Grill](https://holly-grill.vercel.app/demo), a BBQ night planner built as an installable, offline-ready PWA.
+- **Selected work:** ngx-spinners, Open Government Data, and a reworked report flow.
+- **Stack and experience:** skills by area, and roles from 2014 to 2026.
+- **CV:** one click on "Download CV".
+
 ## ✳ Highlights
 
 - **Interactive dot field.** A canvas grid in the hero that bends and glows around your pointer, then drifts on its own when you stop.
 - **Motion with manners.** Name reveal, count-up stats, scroll reveals and a skills marquee, all switched off for `prefers-reduced-motion`.
 - **Zero UI dependencies.** Plain CSS Modules and CSS variables. No Tailwind, no component kit, no animation library.
 - **Self-hosted fonts.** Space Grotesk, Inter and JetBrains Mono, preloaded, with no requests to Google.
-- **Pixel-perfect by test.** A Playwright script diffs the build against the original design export, pixel by pixel.
+- **Pixel-perfect by test.** A Playwright script diffs the build's layout and styling against the original design export, pixel by pixel.
 
 ## ⚡ Quick start
 
@@ -52,8 +61,9 @@ src/
 ├── components/     Header · Hero · Stats · Work · Stack · Experience · Contact
 ├── hooks/          useDotField (hero canvas) · useCountUp (stats)
 ├── styles/         tokens · fonts · global · shared ui
-└── assets/fonts/   self-hosted woff2 files
-design/             the original design export, the source of truth
+└── assets/         self-hosted fonts · The Holy Grill screenshots
+public/             the CV, favicon, font licence, cache headers
+design/             the original design export, the source of truth for layout and styling
 tests/visual/       the design-vs-build comparison
 ```
 
@@ -66,6 +76,8 @@ Colours, fonts and the accent live as CSS variables in [`src/styles/tokens.css`]
 - **Pixels:** full-page screenshots at 1440px and 390px, with and without reduced motion
 - **Styles:** every computed style and box of every element
 - **Interactions:** hover states, scroll reveals, and touch behaviour
+
+The wording on the site follows my CV rather than the export, so the script first fills the export with the site's current text. That way it compares layout and styling, not copy. The featured project card, which the design doesn't have, is set aside and checked on its own.
 
 It exits non-zero on any difference. Screenshots and side-by-side images land in `tests/visual/output/`. Add `COMPARE_SCALE=2` to check at retina resolution.
 

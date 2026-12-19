@@ -26,7 +26,7 @@
  * the rest must still match, and it is checked on its own.
  *
  * Some wording follows the CV, not the export: the page title, the hero's
- * intro line, the Stack section and the Experience rows. So the reference is
+ * intro line, the stats, the Stack section and the Experience rows. So the reference is
  * the export with that text re-filled from the build. The words come from the
  * app, while the layout and styling still come from the export and are
  * compared exactly.
@@ -577,10 +577,13 @@ async function checkCvDownload(browser, buildUrl) {
 
 /**
  * Reads, from the build, the text that follows the CV instead of the export:
- * the page title, the hero's intro line, the Stack section and the Experience rows.
+ * the page title, the hero's intro line, the stats, the Stack section and the
+ * Experience rows.
  */
 async function readContent(browser, buildUrl) {
-  const page = await browser.newPage()
+  // With reduced motion the stats show their final numbers at once.
+  const context = await browser.newContext({ reducedMotion: 'reduce' })
+  const page = await context.newPage()
   await page.goto(buildUrl)
   await page.waitForSelector('#experience h3')
   const content = await page.evaluate(() => {
@@ -590,6 +593,12 @@ async function readContent(browser, buildUrl) {
       title: document.title,
       // The intro is three runs: text, a bold phrase, text.
       lead: [...document.querySelector('main > section p').childNodes].map(text),
+      // A stat's value is a number, then an optional suffix such as "%".
+      stats: [...document.querySelectorAll('section[aria-label="In numbers"] > div')].map((cell) => ({
+        value: text(cell.children[0].childNodes[0]),
+        suffix: cell.children[0].childNodes[1] ? text(cell.children[0].childNodes[1]) : '',
+        label: text(cell.children[1]),
+      })),
       // The marquee writes its list out twice; one copy is enough.
       marquee: marquee.slice(0, marquee.length / 2),
       groups: [...document.querySelectorAll('#stack > div:nth-child(2) > div')].map((group) => ({
@@ -604,7 +613,7 @@ async function readContent(browser, buildUrl) {
       })),
     }
   })
-  await page.close()
+  await context.close()
   return content
 }
 
@@ -635,6 +644,22 @@ function refillContent(exportHtml, content) {
     'the hero intro',
     /(<p style="margin: 0; max-width: 620px[^>]*>)([^<]*)(<strong[^>]*>)([^<]*)(<\/strong>)([^<]*)(<\/p>)/,
     (m) => m[1] + escape(content.lead[0]) + m[3] + escape(content.lead[1]) + m[5] + escape(content.lead[2]) + m[7],
+  )
+
+  // The stats: each cell keeps its own markup. Its number becomes a {{value}}
+  // that the export's script counts up, followed by the suffix.
+  const cell = /(<div style="padding: 32px[^"]*"><div[^>]*>)([^<]*)(<\/div><div[^>]*>)([^<]*)(<\/div><\/div>)/
+  rewrite('the stats', new RegExp(`(?:${cell.source}\\n?)+`), (m) => {
+    const cells = [...m[0].matchAll(new RegExp(cell.source, 'g'))]
+    if (cells.length !== content.stats.length) throw new Error(`the build has ${content.stats.length} stats, the export ${cells.length}`)
+    const filled = cells.map((from, i) => from[1] + `{{n${i + 1}}}` + escape(content.stats[i].suffix) + from[3] + escape(content.stats[i].label) + from[5])
+    return filled.join('\n') + (m[0].endsWith('\n') ? '\n' : '')
+  })
+  // ...and the line of the export's script that turns count-up progress `k` into those numbers.
+  rewrite(
+    'the stats script',
+    /n1: Math\.round\(\d+ \* k\), n2: Math\.round\(\d+ \* k\), n3: Math\.round\(\d+ \* k\),/,
+    () => content.stats.map((stat, i) => `n${i + 1}: Math.round(${Number(stat.value)} * k),`).join(' '),
   )
 
   // The marquee: each name followed by the export's star, the whole line written twice.
@@ -678,7 +703,7 @@ try {
   const content = await readContent(browser, buildUrl)
   await writeFile(referencePath, refillContent(await readFile(exportPath, 'utf8'), content))
   console.log(`export:    ${exportPath}`)
-  console.log(`reference: the export, re-filled with the build's title, hero intro, ${content.marquee.length} marquee names, ${content.groups.length} skill groups and ${content.roles.length} experience rows`)
+  console.log(`reference: the export, re-filled with the build's title, hero intro, ${content.stats.length} stats, ${content.marquee.length} marquee names, ${content.groups.length} skill groups and ${content.roles.length} experience rows`)
   console.log(`build:     ${buildUrl}`)
   console.log(`scale:     ${SCALE}x\n`)
 
