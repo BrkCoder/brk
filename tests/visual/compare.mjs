@@ -26,7 +26,8 @@
  * the rest must still match, and it is checked on its own.
  *
  * Some wording follows the CV, not the export: the page title, the hero's
- * intro line, the stats, the Stack section and the Experience rows. So the reference is
+ * intro line, the stats, the work cards, the Stack section and the Experience
+ * rows. So the reference is
  * the export with that text re-filled from the build. The words come from the
  * app, while the layout and styling still come from the export and are
  * compared exactly.
@@ -577,8 +578,8 @@ async function checkCvDownload(browser, buildUrl) {
 
 /**
  * Reads, from the build, the text that follows the CV instead of the export:
- * the page title, the hero's intro line, the stats, the Stack section and the
- * Experience rows.
+ * the page title, the hero's intro line, the stats, the work cards, the Stack
+ * section and the Experience rows.
  */
 async function readContent(browser, buildUrl) {
   // With reduced motion the stats show their final numbers at once.
@@ -599,6 +600,17 @@ async function readContent(browser, buildUrl) {
         suffix: cell.children[0].childNodes[1] ? text(cell.children[0].childNodes[1]) : '',
         label: text(cell.children[1]),
       })),
+      // The design's three cards; the featured card is checked on its own.
+      cards: [...document.querySelectorAll('#work article:not([data-not-in-design])')].map((card) => {
+        const body = card.children[1]
+        return {
+          meta: text(body.children[0]),
+          title: text(body.querySelector('h3')),
+          description: text(body.querySelector('p')),
+          tags: text(body.children[3]),
+          links: [...body.querySelectorAll('a')].map((a) => ({ label: text(a), href: a.getAttribute('href') })),
+        }
+      }),
       // The marquee writes its list out twice; one copy is enough.
       marquee: marquee.slice(0, marquee.length / 2),
       groups: [...document.querySelectorAll('#stack > div:nth-child(2) > div')].map((group) => ({
@@ -688,6 +700,44 @@ function refillContent(exportHtml, content) {
     return filled.join('\n\n') + trailing
   })
 
+  // The work cards: text and links. Each card keeps its own art and markup;
+  // a card's links all take the markup of its first link.
+  // The export holds its page twice: the live template, then a static fallback
+  // copy after <sc-if>. Like the rewrites above, only the live copy changes.
+  const liveEnd = page.indexOf('<sc-if')
+  const cards = [...page.slice(0, liveEnd < 0 ? page.length : liveEnd).matchAll(/<article class="card rv"[\s\S]*?<\/article>/g)]
+  if (cards.length !== content.cards.length) throw new Error(`the build has ${content.cards.length} work cards, the export ${cards.length}`)
+  // Walk backwards so earlier offsets stay valid while later cards change length.
+  for (let i = cards.length - 1; i >= 0; i--) {
+    const card = content.cards[i]
+    let html = cards[i][0]
+    const swapIn = (what, pattern, build) => {
+      const match = pattern.exec(html)
+      if (!match) throw new Error(`could not find the ${what} of work card ${i + 1} in the export`)
+      html = html.slice(0, match.index) + build(match) + html.slice(match.index + match[0].length)
+    }
+    // Meta line and tags share one style: the first is the meta line, the second the tags.
+    const small = /(<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #A8A49B">)([^<]*)(<\/div>)/
+    swapIn('meta line', small, (m) => m[1] + escape(card.meta) + m[3])
+    swapIn('title', /(<h3[^>]*>)([^<]*)(<\/h3>)/, (m) => m[1] + escape(card.title) + m[3])
+    swapIn('description', /(<p[^>]*>)([^<]*)(<\/p>)/, (m) => m[1] + escape(card.description) + m[3])
+    // The tags are the second small line: skip past the first before matching.
+    const afterMeta = html.indexOf('</p>')
+    const tags = small.exec(html.slice(afterMeta))
+    if (!tags) throw new Error(`could not find the tags of work card ${i + 1} in the export`)
+    const tagsAt = afterMeta + tags.index
+    html = html.slice(0, tagsAt) + tags[1] + escape(card.tags) + tags[3] + html.slice(tagsAt + tags[0].length)
+    if (card.links.length > 0) {
+      swapIn('links', /(<div style="display: flex; flex-wrap: wrap; gap: 4px 22px[^>]*>\n)(<a href="[^"]*"([^>]*)>[^<]*<\/a>)[\s\S]*?(\n<\/div>)/, (m) => {
+        const links = card.links.map(({ label, href }) => `<a href="${escape(href)}"${m[3]}>${escape(label)}</a>`)
+        return m[1] + links.join('\n') + m[4]
+      })
+    } else if (/gap: 4px 22px/.test(html)) {
+      throw new Error(`work card ${i + 1} has no links in the build but does in the export`)
+    }
+    page = page.slice(0, cards[i].index) + html + page.slice(cards[i].index + cards[i][0].length)
+  }
+
   // "</" must stay escaped inside the script tag, as the export has it.
   const json = JSON.stringify(page).replaceAll('</', '<\\u002F')
   return exportHtml.slice(0, start) + '\n' + json + '\n  ' + exportHtml.slice(end)
@@ -703,7 +753,7 @@ try {
   const content = await readContent(browser, buildUrl)
   await writeFile(referencePath, refillContent(await readFile(exportPath, 'utf8'), content))
   console.log(`export:    ${exportPath}`)
-  console.log(`reference: the export, re-filled with the build's title, hero intro, ${content.stats.length} stats, ${content.marquee.length} marquee names, ${content.groups.length} skill groups and ${content.roles.length} experience rows`)
+  console.log(`reference: the export, re-filled with the build's title, hero intro, ${content.stats.length} stats, ${content.cards.length} work cards, ${content.marquee.length} marquee names, ${content.groups.length} skill groups and ${content.roles.length} experience rows`)
   console.log(`build:     ${buildUrl}`)
   console.log(`scale:     ${SCALE}x\n`)
 

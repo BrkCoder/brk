@@ -127,10 +127,13 @@ const PROJECTS: Project[] = [
   {
     meta: '02 · Full stack · Data viz',
     title: 'Open Government Data',
-    description: 'Turns Israeli public datasets into visualizations — a React front end on a Python API, with CircleCI and Codacy keeping quality in check.',
-    tags: 'React · Python · CI/CD',
+    description: 'Implemented two REST endpoints to serve transportation trends and camera records from JSON datasets to a React visualization app.',
+    tags: 'Node.js · Express · React',
     art: <BarsArt />,
-    links: [{ label: 'Source ↗', href: 'https://github.com/BrkCoder/Open-Goverment-Data' }],
+    links: [
+      { label: 'Source ↗', href: 'https://github.com/BrkCoder/Open-Goverment-Data' },
+      { label: 'API routes ↗', href: 'https://github.com/BrkCoder/Open-Goverment-Data/blob/master/server/api.js' },
+    ],
   },
   {
     meta: '03 · Product UX · Solitics',
