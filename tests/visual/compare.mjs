@@ -24,7 +24,7 @@
  * Screenshots, diffs and labelled side-by-sides go to tests/visual/output.
  * Exits non-zero if anything else differs.
  */
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import pixelmatch from 'pixelmatch'
@@ -57,6 +57,15 @@ const INTENDED_STYLES = new Map([
   ['#top overflow-block', 'auto vs visible'],
 ])
 
+/**
+ * Attribute differences that are intended, as export -> build, in the
+ * "id|href|aria-label|aria-hidden" form the snapshot records. The export's
+ * "Download CV" only scrolls to the footer; the build downloads the CV.
+ */
+const INTENDED_ATTRS = new Map([
+  ['|#cv||', '|/Bari_Inbal_Full_Stack_CV.pdf||'],
+])
+
 /** Elements that reveal on scroll, one per section that uses the effect. */
 const REVEALS = [
   '#work > div:first-child',
@@ -78,7 +87,7 @@ const HOVERS = [
   { name: 'nav link', target: 'header nav a:nth-child(1)' },
   { name: 'nav contact button', target: 'header nav a:nth-child(4)' },
   { name: 'hero primary button', target: 'section:first-of-type a[href^="mailto:"]' },
-  { name: 'hero secondary button', target: 'a[href="#cv"]' },
+  { name: 'hero secondary button', target: 'section:first-of-type a:not([href^="mailto:"])' },
   { name: 'all-repos link', target: '#work > div:first-child a' },
   {
     name: 'work card',
@@ -280,7 +289,9 @@ function diffSnapshots(reference, build) {
       break
     }
     for (const key of ['text', 'attrs', 'box']) {
-      if (a[key] !== b[key]) findings.push(`${a.trail} ${key}: ${JSON.stringify(a[key])} vs ${JSON.stringify(b[key])}`)
+      if (a[key] === b[key]) continue
+      if (key === 'attrs' && INTENDED_ATTRS.get(a.attrs) === b.attrs) intended.push(`${a.trail} attrs: ${a.attrs} vs ${b.attrs}`)
+      else findings.push(`${a.trail} ${key}: ${JSON.stringify(a[key])} vs ${JSON.stringify(b[key])}`)
     }
     for (const prop of new Set([...Object.keys(a.styles), ...Object.keys(b.styles)])) {
       if (a.styles[prop] === b.styles[prop]) continue
@@ -292,6 +303,9 @@ function diffSnapshots(reference, build) {
   // An intended difference that has gone missing is a regression too.
   for (const [key, difference] of INTENDED_STYLES) {
     if (!intended.includes(`${key}: ${difference}`)) findings.push(`expected ${key} to differ (${difference}), but it does not`)
+  }
+  for (const [from, to] of INTENDED_ATTRS) {
+    if (!intended.some((entry) => entry.endsWith(`attrs: ${from} vs ${to}`))) findings.push(`expected attrs ${from} to become ${to}, but they did not`)
   }
   return { findings, intended, elements: count, properties: Object.keys(reference.elements[0].styles).length }
 }
@@ -471,6 +485,23 @@ async function checkTouchRow(browser, buildUrl) {
   }
 }
 
+/** Clicks "Download CV" in the build and checks the browser saves the exact PDF from public/. */
+async function checkCvDownload(browser, buildUrl) {
+  const expected = await readFile(path.join(root, 'public/Bari_Inbal_Full_Stack_CV.pdf'))
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  await page.goto(buildUrl)
+  await page.waitForSelector('#top h1')
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10000 }),
+    page.getByRole('link', { name: 'Download CV' }).click(),
+  ])
+  const saved = await readFile(await download.path())
+  await context.close()
+  const ok = download.suggestedFilename() === 'Bari_Inbal_Full_Stack_CV.pdf' && saved.equals(expected)
+  return { ok, detail: `saved as ${download.suggestedFilename()}, ${saved.length} bytes, ${saved.equals(expected) ? 'identical to' : 'DIFFERENT from'} public/Bari_Inbal_Full_Stack_CV.pdf` }
+}
+
 await mkdir(outDir, { recursive: true })
 const server = await preview({ root, logLevel: 'silent', preview: { port: 4173, strictPort: false, open: false } })
 const buildUrl = server.resolvedUrls.local[0]
@@ -518,6 +549,11 @@ try {
   const touch = await checkTouchRow(browser, buildUrl)
   failed ||= !touch.ok
   console.log(`  ${touch.ok ? 'OK  ' : 'FAIL'} ${touch.detail}`)
+
+  console.log('\n[1440] Download CV button, in the build')
+  const cv = await checkCvDownload(browser, buildUrl)
+  failed ||= !cv.ok
+  console.log(`  ${cv.ok ? 'OK  ' : 'FAIL'} ${cv.detail}`)
 } finally {
   await browser.close()
   await server.close()

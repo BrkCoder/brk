@@ -23,7 +23,7 @@ export function Hero() {
         </p>
         <div className={styles.actions}>
           <a href="mailto:baribarakinbal@gmail.com" className={`${ui.btn} ${styles.cta} ${styles.primary}`}>Get in touch</a>
-          <a href="#cv" className={`${ui.btn} ${styles.cta} ${styles.secondary}`}>Download CV</a>
+          <a href="/Bari_Inbal_Full_Stack_CV.pdf" download className={`${ui.btn} ${styles.cta} ${styles.secondary}`}>Download CV</a>
         </div>
       </div>
     </section>
