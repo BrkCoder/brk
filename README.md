@@ -83,7 +83,7 @@ Colours, fonts and the accent live as CSS variables in [`src/styles/tokens.css`]
 
 The wording on the site follows my CV rather than the export, so the script first fills the export with the site's current text. That way it compares layout and styling, not copy. The featured project card, which the design doesn't have, is set aside and checked on its own.
 
-It exits non-zero on any difference. Screenshots and side-by-side images land in `tests/visual/output/`. Add `COMPARE_SCALE=2` to check at retina resolution, or `COMPARE_ONLY=blog,about` to compare only some pages.
+It exits non-zero on any difference, except up to 32 pixels that are off by a single step of antialiasing (Chrome renders some SVG edges a step differently from paint to paint). Set `COMPARE_STRICT=1` to allow none. Screenshots and side-by-side images land in `tests/visual/output/`. Add `COMPARE_SCALE=2` to check at retina resolution, or `COMPARE_ONLY=blog,about` to compare only some pages.
 
 ## ☁️ Deploy
 

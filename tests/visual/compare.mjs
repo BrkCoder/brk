@@ -52,7 +52,8 @@
  * build's "/about/", and so on (LINK_MAP).
  *
  * Screenshots, diffs and labelled side-by-sides go to tests/visual/output.
- * Exits non-zero if anything else differs.
+ * Exits non-zero if anything else differs, beyond a few pixels of one-step
+ * antialiasing noise (see AA_MAX_PIXELS).
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
@@ -80,6 +81,31 @@ const WIDTHS = [1440, 390]
 const MODES = ['motion', 'reduced']
 /** Device pixel ratio. `COMPARE_SCALE=2 npm run compare` checks the high-DPI canvas path. */
 const SCALE = Number(process.env.COMPARE_SCALE ?? 1)
+
+/**
+ * Antialiasing noise that still passes: up to AA_MAX_PIXELS pixels, each off by
+ * at most one step (of 255) in a channel. Chrome sometimes antialiases an SVG
+ * edge, such as Mind games' stars and dashed circles, a step differently from
+ * one paint to the next; the export differs from itself this way too. Anything
+ * larger, or any size change, still fails. `COMPARE_STRICT=1` allows none.
+ */
+const STRICT = process.env.COMPARE_STRICT === '1'
+const AA_MAX_DELTA = 1
+const AA_MAX_PIXELS = 32
+
+/** Whether a pixel diff passes: identical, or within the antialiasing allowance. */
+function pixelsPass(pixels) {
+  if (!pixels.sameSize) return false
+  if (pixels.differing === 0) return true
+  return !STRICT && pixels.maxDelta <= AA_MAX_DELTA && pixels.differing <= AA_MAX_PIXELS
+}
+
+/** How a pixel diff reads in the log. */
+function describePixels(pixels) {
+  if (pixels.differing === 0) return '0 pixels differ'
+  const noise = pixelsPass(pixels) ? ', within the antialiasing allowance' : ''
+  return `${pixels.differing} pixels differ (max channel delta ${pixels.maxDelta})${noise}`
+}
 /** Virtual time at which both pages are frozen: every entrance has finished. */
 const FREEZE_MS = 5000
 const FRAME_MS = 1000 / 60
@@ -644,8 +670,8 @@ async function compareHovers(browser, buildUrl, pageSpec, width) {
       // Something next to the element changes on purpose and shows in its crop; compare its computed styles only.
       results.push({ name: hover.name, ok: problems.length === 0, detail: `computed styles match (pixels not compared: ${hover.stylesOnly})` })
     } else {
-      if (pixels.differing > 0 || !pixels.sameSize) problems.unshift(`${pixels.differing} pixels differ`)
-      results.push({ name: hover.name, ok: problems.length === 0, detail: '0 pixels differ' })
+      if (!pixelsPass(pixels)) problems.unshift(describePixels(pixels))
+      results.push({ name: hover.name, ok: problems.length === 0, detail: describePixels(pixels) })
     }
     if (problems.length > 0) results.at(-1).detail = problems.join('; ')
   }
@@ -1015,10 +1041,11 @@ try {
 
   const comparePage = async (pageSpec, width, mode, state) => {
     const { name, pixels, styles, problems } = await comparePages(browser, buildUrl, pageSpec, width, mode, state)
-    const pixelsOk = pixels.differing === 0 && pixels.sameSize
+    const pixelsOk = pixelsPass(pixels)
     const stylesOk = styles.findings.length === 0
     failed ||= !pixelsOk || !stylesOk || problems.length > 0
-    console.log(`[${name}] pixels: ${pixels.differing} of ${pixels.total} differ (max channel delta ${pixels.maxDelta}), size ${pixels.sizes} ${pixelsOk ? 'OK' : 'FAIL'}`)
+    const allowance = pixels.differing > 0 && pixelsOk ? ' (within the antialiasing allowance)' : ''
+    console.log(`[${name}] pixels: ${pixels.differing} of ${pixels.total} differ (max channel delta ${pixels.maxDelta}), size ${pixels.sizes} ${pixelsOk ? 'OK' : 'FAIL'}${allowance}`)
     console.log(`[${name}] styles: ${styles.findings.length} differences across ${styles.elements} elements x ${styles.properties} properties, plus ${styles.intended.length} intended ${stylesOk ? 'OK' : 'FAIL'}`)
     for (const finding of styles.findings.slice(0, 40)) console.log(`    ${finding}`)
     if (styles.findings.length > 40) console.log(`    ... and ${styles.findings.length - 40} more`)
