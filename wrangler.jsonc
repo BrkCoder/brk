@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "barak-inbal-profile",
+  "compatibility_date": "2026-12-19",
+  // Static assets only: no Worker script. `npm run build` writes ./dist.
+  "assets": {
+    "directory": "./dist"
+  }
+}

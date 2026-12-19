@@ -1,0 +1,32 @@
+/* Design tokens. Every value is copied from design/Barak Inbal — Dev Profile.html. */
+:root {
+  /* Accent: the design's one configurable colour. */
+  --acc: #FF5B2E;
+
+  /* Surfaces */
+  --bg: #0C0C0D;
+  --surface: #141415;
+  --surface-sunken: #101011;
+  --surface-hover: #151516;
+
+  /* Text */
+  --text: #EFECE4;
+  --text-lead: #D6D2C9;
+  --text-body: #C4C0B7;
+  --text-status: #B5B1A8;
+  --text-muted: #A8A49B;
+  --text-struck: #8F8B83;
+
+  /* Lines */
+  --line: #262624;
+  --line-strong: #3A3936;
+  --line-dashed: #5A5853;
+
+  /* Type */
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Layout */
+  --gutter: clamp(20px, 5vw, 72px);
+}

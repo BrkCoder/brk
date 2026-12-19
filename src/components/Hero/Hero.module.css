@@ -1,0 +1,133 @@
+.hero {
+  position: relative;
+  min-height: 720px;
+  margin-top: -92px;
+  padding: 172px var(--gutter) 72px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 32px;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+
+/* Entrance animations. The delays further down rely on coming after these. */
+.fade {
+  animation: fade 1s ease both;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+.up {
+  display: inline-block;
+  animation: up 1s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes up {
+  from {
+    transform: translateY(115%);
+  }
+}
+
+.status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-status);
+  animation-delay: .5s;
+}
+
+.statusDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--acc);
+}
+
+.name {
+  position: relative;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(44px, 9vw, 140px);
+  line-height: .9;
+  letter-spacing: -.05em;
+}
+
+/* Each word slides up from behind its own clipping box. */
+.mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: .08em;
+}
+
+.second {
+  animation-delay: .1s;
+}
+
+.third {
+  animation-delay: .2s;
+}
+
+.intro {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  animation-delay: .35s;
+}
+
+.lead {
+  margin: 0;
+  max-width: 620px;
+  font-size: clamp(19px, 1.7vw, 24px);
+  line-height: 1.4;
+  color: var(--text-lead);
+  text-wrap: pretty;
+}
+
+.lead strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cta {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+  border-radius: 999px;
+}
+
+.primary {
+  background: var(--acc);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.secondary {
+  border: 1px solid var(--line-strong);
+}

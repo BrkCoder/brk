@@ -1,0 +1,80 @@
+.experience {
+  padding: 120px var(--gutter) 0;
+}
+
+.title {
+  margin: 0 0 40px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(40px, 6vw, 88px);
+  line-height: 1;
+  letter-spacing: -.04em;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+  padding: 32px 0;
+  border-top: 1px solid var(--line);
+  border-radius: 4px;
+  transition: background .3s, padding .3s;
+}
+
+.row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.row:hover {
+  background: var(--surface-hover);
+}
+
+/*
+ * Mouse and trackpad only. The inset can re-wrap the row's text and change its
+ * height; on touch, a tap leaves hover on, so the row would stay that way.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}
+
+.years {
+  flex: 0 0 150px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-muted);
+  padding-top: 6px;
+}
+
+.current {
+  color: var(--acc);
+}
+
+.role {
+  flex: 1 1 260px;
+}
+
+.company {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.position {
+  color: var(--text-muted);
+}
+
+.summary {
+  flex: 2 1 420px;
+  margin: 0;
+  color: var(--text-body);
+}
+
+/* As in the design, the last row (education) keeps the default wrapping. */
+.row:not(:last-child) .summary {
+  text-wrap: pretty;
+}

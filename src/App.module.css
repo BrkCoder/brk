@@ -1,0 +1,13 @@
+.page {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.55;
+  /*
+   * `clip`, not the design's `hidden`: `hidden` would make this element a
+   * scroll container, and the scroll reveals (`animation-timeline: view()`)
+   * would then track it instead of the viewport and never play.
+   */
+  overflow-x: clip;
+}

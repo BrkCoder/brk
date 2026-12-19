@@ -1,0 +1,527 @@
+/**
+ * Compares the production build in ./dist against the exported design.
+ *
+ *   npm run compare
+ *
+ * For each viewport width and motion preference it loads both pages, freezes
+ * them at the same instant, and checks three things:
+ *
+ *   1. pixels      full-page screenshots must be identical
+ *   2. styles      every element under #top must have the same computed styles
+ *                  and the same box
+ *   3. hover       hovered elements must look and compute the same
+ *
+ * The build departs from the export in three places on purpose. The design's
+ * stylesheet declares these effects, but the export never shows them (its
+ * inline styles and its scrolling wrapper get in the way). Here they are
+ * live, and the checks assert the intended behaviour instead of equality:
+ *
+ *   - scroll reveals play as elements enter the viewport
+ *   - a work card's border turns accent on hover
+ *   - an experience row pads in by 20px on hover, with a mouse or trackpad
+ *     only; on touch it just highlights
+ *
+ * Screenshots, diffs and labelled side-by-sides go to tests/visual/output.
+ * Exits non-zero if anything else differs.
+ */
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import pixelmatch from 'pixelmatch'
+import { chromium } from 'playwright'
+import { PNG } from 'pngjs'
+import { preview } from 'vite'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const outDir = path.join(root, 'tests/visual/output')
+const referenceUrl = pathToFileURL(path.join(root, 'design/Barak Inbal — Dev Profile.html')).href
+
+const WIDTHS = [1440, 390]
+const MODES = ['motion', 'reduced']
+/** Device pixel ratio. `COMPARE_SCALE=2 npm run compare` checks the high-DPI canvas path. */
+const SCALE = Number(process.env.COMPARE_SCALE ?? 1)
+/** Virtual time at which both pages are frozen: every entrance has finished. */
+const FREEZE_MS = 5000
+const FRAME_MS = 1000 / 60
+
+/**
+ * Computed-style differences that are intended, as "element property" ->
+ * "export vs build". The wrapper clips instead of scrolling so that the
+ * reveals track the viewport.
+ */
+const INTENDED_STYLES = new Map([
+  ['#top overflow-x', 'hidden vs clip'],
+  ['#top overflow-y', 'auto vs visible'],
+  // The same change, as the browser reports it under the logical properties.
+  ['#top overflow-inline', 'hidden vs clip'],
+  ['#top overflow-block', 'auto vs visible'],
+])
+
+/** Elements that reveal on scroll, one per section that uses the effect. */
+const REVEALS = [
+  '#work > div:first-child',
+  '#work article:nth-of-type(2)',
+  '#stack > div:nth-of-type(2) > div:nth-child(1)',
+  '#experience > h2',
+  '#experience > div:nth-of-type(3)',
+  '#contact > h2',
+  '#contact > a',
+]
+
+/**
+ * Elements to hover, by selectors that hold in both DOMs. `over` is where the
+ * pointer goes. `intended` lists values the build must show where the export
+ * shows something else; those hovers are not compared pixel for pixel.
+ */
+const HOVERS = [
+  { name: 'logo link', target: 'header > a' },
+  { name: 'nav link', target: 'header nav a:nth-child(1)' },
+  { name: 'nav contact button', target: 'header nav a:nth-child(4)' },
+  { name: 'hero primary button', target: 'section:first-of-type a[href^="mailto:"]' },
+  { name: 'hero secondary button', target: 'a[href="#cv"]' },
+  { name: 'all-repos link', target: '#work > div:first-child a' },
+  {
+    name: 'work card',
+    target: '#work article:nth-of-type(1)',
+    over: '#work article:nth-of-type(1) h3',
+    intended: { 'border-top-color': 'rgb(255, 91, 46)' },
+  },
+  { name: 'work card link', target: '#work article:nth-of-type(1) a' },
+  {
+    name: 'experience row',
+    target: '#experience > div:nth-of-type(1)',
+    over: '#experience > div:nth-of-type(1) h3',
+    intended: { 'padding-left': '20px', 'padding-right': '20px' },
+  },
+  { name: 'contact email', target: '#contact > a' },
+  { name: 'footer link', target: '#contact footer a:nth-child(1)' },
+]
+
+/**
+ * Replaces requestAnimationFrame and performance.now with a clock that only
+ * advances when the test steps it, so script-driven animation (the count-up,
+ * the dot field) is identical run to run.
+ */
+function installVirtualClock() {
+  let now = 0
+  let nextId = 0
+  const queue = new Map()
+  window.requestAnimationFrame = (callback) => {
+    queue.set(++nextId, callback)
+    return nextId
+  }
+  window.cancelAnimationFrame = (id) => {
+    queue.delete(id)
+  }
+  performance.now = () => now
+  window.__stepFrames = (count, frameMs) => {
+    for (let i = 0; i < count; i++) {
+      now += frameMs
+      const callbacks = [...queue.values()]
+      queue.clear()
+      for (const callback of callbacks) callback(now)
+    }
+  }
+}
+
+/** Pins every time-based CSS animation to the same moment. Scroll-driven ones are left alone. */
+function freezeCssAnimations(atMs) {
+  for (const animation of document.getAnimations()) {
+    if (animation.timeline instanceof DocumentTimeline && animation instanceof CSSAnimation) {
+      animation.pause()
+      animation.currentTime = atMs
+    }
+  }
+}
+
+/** Every element under #top: its text, its box, and all of its computed styles. */
+function snapshotDom() {
+  const round = (n) => Math.round(n * 100) / 100
+  // CSS Modules rename keyframes (_pulse_1eiss_21); map them back to compare.
+  const plainName = (value) => value.replace(/_([A-Za-z]+)_[a-z0-9]+_\d+/g, '$1')
+  // Two wrappers exist on one side only, and neither may affect rendering:
+  // - the design runtime puts each {{value}} it injects in an unstyled
+  //   <span class="sc-interp"> (tooling, not design), read here as plain text;
+  // - the build groups its sections in an unstyled <main> landmark, read here
+  //   as if its children sat directly in #top.
+  const isWrapper = (node) => node.nodeType === Node.ELEMENT_NODE && node.classList.contains('sc-interp')
+  const childElements = (el) => [...el.children].flatMap((child) => (child.tagName === 'MAIN' ? [...child.children] : [child]))
+  const out = []
+  const walk = (el, trail) => {
+    const style = getComputedStyle(el)
+    const styles = {}
+    for (const prop of style) {
+      // Custom properties are naming, not rendering: the build has its own tokens.
+      if (prop.startsWith('--')) continue
+      const value = style.getPropertyValue(prop)
+      styles[prop] = prop === 'animation-name' ? plainName(value) : value
+    }
+    const rect = el.getBoundingClientRect()
+    out.push({
+      trail,
+      text: [...el.childNodes]
+        .filter((n) => n.nodeType === Node.TEXT_NODE || isWrapper(n))
+        .map((n) => (isWrapper(n) ? n.textContent : n.nodeValue))
+        .join('|'),
+      attrs: ['id', 'href', 'aria-label', 'aria-hidden'].map((a) => el.getAttribute(a)).join('|'),
+      box: [round(rect.x), round(rect.y + window.scrollY), round(rect.width), round(rect.height)].join(' '),
+      styles,
+    })
+    childElements(el)
+      .filter((child) => !isWrapper(child))
+      .forEach((child, i) => walk(child, `${trail} > ${child.tagName.toLowerCase()}:nth-child(${i + 1})`))
+  }
+  walk(document.querySelector('#top'), '#top')
+  return {
+    elements: out,
+    page: {
+      title: document.title,
+      lang: document.documentElement.lang,
+      bodyBackground: getComputedStyle(document.body).backgroundColor,
+      bodyMargin: getComputedStyle(document.body).margin,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+    },
+  }
+}
+
+/** Opens a page, frozen at FREEZE_MS, with the viewport stretched to the whole document. */
+async function openFrozen(browser, url, width, mode) {
+  const context = await browser.newContext({
+    viewport: { width, height: 900 },
+    deviceScaleFactor: SCALE,
+    reducedMotion: mode === 'reduced' ? 'reduce' : 'no-preference',
+  })
+  const page = await context.newPage()
+  const problems = []
+  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(`console error: ${message.text()}`)
+  })
+  await page.addInitScript(installVirtualClock)
+  await page.goto(url)
+  await page.waitForSelector('#top h1')
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.fonts.status === 'loaded')
+
+  // One tall viewport, so a single screenshot covers the page without scrolling.
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  await page.setViewportSize({ width, height })
+  await page.waitForTimeout(250)
+
+  await page.evaluate(([frames, frameMs]) => window.__stepFrames(frames, frameMs), [Math.round(FREEZE_MS / FRAME_MS), FRAME_MS])
+  await page.evaluate(freezeCssAnimations, FREEZE_MS)
+  await page.waitForTimeout(150)
+  return { context, page, problems }
+}
+
+function readPng(buffer) {
+  return PNG.sync.read(buffer)
+}
+
+/** Pads an image to the given size so differently sized screenshots can still be diffed. */
+function padTo(png, width, height) {
+  if (png.width === width && png.height === height) return png
+  const padded = new PNG({ width, height })
+  padded.data.fill(0)
+  PNG.bitblt(png, padded, 0, 0, png.width, png.height, 0, 0)
+  return padded
+}
+
+/** Counts pixels that differ at all, and writes a diff image marking each one. */
+function diffImages(aBuffer, bBuffer) {
+  const a0 = readPng(aBuffer)
+  const b0 = readPng(bBuffer)
+  const width = Math.max(a0.width, b0.width)
+  const height = Math.max(a0.height, b0.height)
+  const a = padTo(a0, width, height)
+  const b = padTo(b0, width, height)
+  const diff = new PNG({ width, height })
+  pixelmatch(a.data, b.data, diff.data, width, height, { threshold: 0, includeAA: true })
+
+  let differing = 0
+  let maxDelta = 0
+  for (let i = 0; i < a.data.length; i += 4) {
+    const delta = Math.max(
+      Math.abs(a.data[i] - b.data[i]),
+      Math.abs(a.data[i + 1] - b.data[i + 1]),
+      Math.abs(a.data[i + 2] - b.data[i + 2]),
+      Math.abs(a.data[i + 3] - b.data[i + 3]),
+    )
+    if (delta > 0) differing++
+    if (delta > maxDelta) maxDelta = delta
+  }
+  return {
+    differing,
+    maxDelta,
+    total: width * height,
+    sameSize: a0.width === b0.width && a0.height === b0.height,
+    sizes: `${a0.width}x${a0.height} vs ${b0.width}x${b0.height}`,
+    image: PNG.sync.write(diff),
+  }
+}
+
+/** Lists where two DOM snapshots disagree, setting aside the intended differences. */
+function diffSnapshots(reference, build) {
+  const findings = []
+  const intended = []
+  for (const key of Object.keys(reference.page)) {
+    if (reference.page[key] !== build.page[key]) findings.push(`page.${key}: ${reference.page[key]} vs ${build.page[key]}`)
+  }
+  if (reference.elements.length !== build.elements.length) {
+    findings.push(`element count: ${reference.elements.length} vs ${build.elements.length}`)
+  }
+  const count = Math.min(reference.elements.length, build.elements.length)
+  for (let i = 0; i < count; i++) {
+    const a = reference.elements[i]
+    const b = build.elements[i]
+    if (a.trail !== b.trail) {
+      findings.push(`structure: ${a.trail} vs ${b.trail}`)
+      break
+    }
+    for (const key of ['text', 'attrs', 'box']) {
+      if (a[key] !== b[key]) findings.push(`${a.trail} ${key}: ${JSON.stringify(a[key])} vs ${JSON.stringify(b[key])}`)
+    }
+    for (const prop of new Set([...Object.keys(a.styles), ...Object.keys(b.styles)])) {
+      if (a.styles[prop] === b.styles[prop]) continue
+      const difference = `${a.styles[prop]} vs ${b.styles[prop]}`
+      if (INTENDED_STYLES.get(`${a.trail} ${prop}`) === difference) intended.push(`${a.trail} ${prop}: ${difference}`)
+      else findings.push(`${a.trail} ${prop}: ${difference}`)
+    }
+  }
+  // An intended difference that has gone missing is a regression too.
+  for (const [key, difference] of INTENDED_STYLES) {
+    if (!intended.includes(`${key}: ${difference}`)) findings.push(`expected ${key} to differ (${difference}), but it does not`)
+  }
+  return { findings, intended, elements: count, properties: Object.keys(reference.elements[0].styles).length }
+}
+
+/** Renders the reference, the build and their diff next to each other, with captions. */
+async function writeSideBySide(browser, name, width, caption) {
+  const html = `<!doctype html><meta charset="utf-8"><style>
+    body{margin:0;padding:24px;background:#1b1b1d;color:#e8e6e1;font:14px/1.4 system-ui,sans-serif}
+    h1{font-size:16px;font-weight:600;margin:0 0 16px}
+    main{display:flex;gap:24px;align-items:flex-start}
+    figure{margin:0}
+    figcaption{margin-bottom:8px;color:#b9b6ae}
+    img{display:block;width:${width}px;outline:1px solid #3a3936}
+  </style>
+  <h1>${caption}</h1>
+  <main>
+    <figure><figcaption>Exported design (reference)</figcaption><img src="reference-${name}.png"></figure>
+    <figure><figcaption>React build</figcaption><img src="build-${name}.png"></figure>
+    <figure><figcaption>Difference (changed pixels in red)</figcaption><img src="diff-${name}.png"></figure>
+  </main>`
+  const file = path.join(outDir, `side-by-side-${name}.html`)
+  await writeFile(file, html)
+  const page = await browser.newPage({ viewport: { width: width * 3 + 96, height: 900 } })
+  await page.goto(pathToFileURL(file).href)
+  await page.waitForFunction(() => [...document.images].every((img) => img.complete && img.naturalWidth > 0))
+  await page.screenshot({ path: path.join(outDir, `side-by-side-${name}.png`), fullPage: true })
+  await page.close()
+}
+
+async function comparePages(browser, buildUrl, width, mode) {
+  const name = `${width}-${mode}`
+  const shots = {}
+  const snapshots = {}
+  const problems = []
+  for (const [label, url] of [['reference', referenceUrl], ['build', buildUrl]]) {
+    const opened = await openFrozen(browser, url, width, mode)
+    snapshots[label] = await opened.page.evaluate(snapshotDom)
+    shots[label] = await opened.page.screenshot()
+    problems.push(...opened.problems.map((problem) => `${label}: ${problem}`))
+    await writeFile(path.join(outDir, `${label}-${name}.png`), shots[label])
+    await opened.context.close()
+  }
+  const pixels = diffImages(shots.reference, shots.build)
+  await writeFile(path.join(outDir, `diff-${name}.png`), pixels.image)
+  const styles = diffSnapshots(snapshots.reference, snapshots.build)
+  const motionLabel = mode === 'reduced' ? 'prefers-reduced-motion: reduce' : `motion on, frozen at ${FREEZE_MS / 1000}s`
+  await writeSideBySide(browser, name, width, `${width}px wide · ${motionLabel} · ${pixels.differing} of ${pixels.total} pixels differ`)
+  return { name, pixels, styles, problems }
+}
+
+async function compareHovers(browser, buildUrl, width) {
+  const watched = ['color', 'background-color', 'transform', 'border-top-color', 'padding-left', 'padding-right', 'opacity']
+  const results = []
+  for (const hover of HOVERS) {
+    const seen = {}
+    for (const [label, url] of [['reference', referenceUrl], ['build', buildUrl]]) {
+      const { context, page } = await openFrozen(browser, url, width, 'motion')
+      const target = page.locator(hover.target).first()
+      const box = await target.boundingBox()
+      await page.locator(hover.over ?? hover.target).first().hover()
+      await page.waitForTimeout(900) // let the hover transition finish
+      await page.evaluate(([frames, frameMs]) => window.__stepFrames(frames, frameMs), [30, FRAME_MS])
+      await page.waitForTimeout(100)
+      const computed = await target.evaluate((el, props) => {
+        const style = getComputedStyle(el)
+        return Object.fromEntries(props.map((prop) => [prop, style.getPropertyValue(prop)]))
+      }, watched)
+      const margin = 16
+      const shot = await page.screenshot({
+        clip: { x: Math.max(0, box.x - margin), y: Math.max(0, box.y - margin), width: box.width + margin * 2, height: box.height + margin * 2 },
+      })
+      seen[label] = { computed, shot }
+      await context.close()
+    }
+    const pixels = diffImages(seen.reference.shot, seen.build.shot)
+    const intended = hover.intended ?? {}
+    // Outside the intended properties the two must agree; inside them, the build must show the intended value.
+    const problems = [
+      ...watched
+        .filter((prop) => !(prop in intended) && seen.reference.computed[prop] !== seen.build.computed[prop])
+        .map((prop) => `${prop}: ${seen.reference.computed[prop]} vs ${seen.build.computed[prop]}`),
+      ...Object.entries(intended)
+        .filter(([prop, value]) => seen.build.computed[prop] !== value)
+        .map(([prop, value]) => `${prop}: expected ${value}, got ${seen.build.computed[prop]}`),
+    ]
+    const slug = hover.name.replace(/\W+/g, '-')
+    await writeFile(path.join(outDir, `hover-${width}-${slug}-reference.png`), seen.reference.shot)
+    await writeFile(path.join(outDir, `hover-${width}-${slug}-build.png`), seen.build.shot)
+
+    if (hover.intended) {
+      const shown = Object.entries(intended).map(([prop, value]) => `${prop} ${value}`).join(', ')
+      results.push({ name: hover.name, ok: problems.length === 0, detail: `intended effect live (${shown}; export shows ${Object.keys(intended).map((prop) => seen.reference.computed[prop]).join(', ')})` })
+    } else {
+      if (pixels.differing > 0 || !pixels.sameSize) problems.unshift(`${pixels.differing} pixels differ`)
+      results.push({ name: hover.name, ok: problems.length === 0, detail: '0 pixels differ' })
+    }
+    if (problems.length > 0) results.at(-1).detail = problems.join('; ')
+  }
+  return results
+}
+
+/**
+ * Checks, in the build, that each element fades and rises in as it scrolls
+ * into a normal-height viewport, and sits still with reduced motion.
+ */
+async function checkReveals(browser, buildUrl, width, mode) {
+  const context = await browser.newContext({
+    viewport: { width, height: 900 },
+    reducedMotion: mode === 'reduced' ? 'reduce' : 'no-preference',
+  })
+  const page = await context.newPage()
+  await page.goto(buildUrl)
+  await page.waitForSelector('#top h1')
+  await page.evaluate(() => document.fonts.ready)
+  await page.addStyleTag({ content: 'html { scroll-behavior: auto !important }' })
+
+  // Scrolls until `visible` pixels of the element show above the viewport's bottom edge.
+  const stateAt = async (selector, visible) => {
+    await page.evaluate(([selector, visible]) => {
+      let top = 0
+      for (let node = document.querySelector(selector); node; node = node.offsetParent) top += node.offsetTop
+      window.scrollTo(0, top - window.innerHeight + visible)
+    }, [selector, visible])
+    await page.waitForTimeout(120)
+    return page.evaluate((selector) => {
+      const style = getComputedStyle(document.querySelector(selector))
+      return { opacity: Number(style.opacity), shift: new DOMMatrixReadOnly(style.transform).m42 }
+    }, selector)
+  }
+
+  const results = []
+  for (const selector of REVEALS) {
+    const entering = await stateAt(selector, 8)
+    const settled = await stateAt(selector, 700)
+    const atRest = (state) => state.opacity === 1 && state.shift === 0
+    const ok = mode === 'reduced'
+      ? atRest(entering) && atRest(settled)
+      : entering.opacity < 0.9 && entering.shift > 0 && atRest(settled)
+    const show = (state) => `opacity ${state.opacity.toFixed(2)}, shifted ${state.shift.toFixed(0)}px`
+    results.push({ selector, ok, detail: `entering: ${show(entering)}; in view: ${show(settled)}` })
+  }
+  await context.close()
+  return results
+}
+
+/**
+ * Checks, in the build on an emulated touch phone, that tapping an experience
+ * row highlights it without the padding shift, so the row keeps its height.
+ */
+async function checkTouchRow(browser, buildUrl) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto(buildUrl)
+  await page.waitForSelector('#top h1')
+  await page.evaluate(() => document.fonts.ready)
+  await page.addStyleTag({ content: 'html { scroll-behavior: auto !important }' })
+
+  const row = page.locator('#experience > div').first()
+  const read = () => row.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { height: el.getBoundingClientRect().height, padding: style.paddingLeft, background: style.backgroundColor }
+  })
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await page.waitForTimeout(300)
+  const before = await read()
+  await row.locator('h3').tap()
+  await page.waitForTimeout(600) // let the hover transition finish
+  const after = await read()
+  const finePointer = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
+  await context.close()
+
+  const highlighted = after.background === 'rgb(21, 21, 22)'
+  const ok = !finePointer && highlighted && after.padding === '0px' && after.height === before.height
+  return {
+    ok,
+    detail: `fine pointer: ${finePointer}; after tap: background ${after.background}, padding ${after.padding}, height ${before.height} -> ${after.height}`,
+  }
+}
+
+await mkdir(outDir, { recursive: true })
+const server = await preview({ root, logLevel: 'silent', preview: { port: 4173, strictPort: false, open: false } })
+const buildUrl = server.resolvedUrls.local[0]
+const browser = await chromium.launch()
+let failed = false
+
+try {
+  console.log(`reference: ${referenceUrl}`)
+  console.log(`build:     ${buildUrl}`)
+  console.log(`scale:     ${SCALE}x\n`)
+
+  for (const width of WIDTHS) {
+    for (const mode of MODES) {
+      const { name, pixels, styles, problems } = await comparePages(browser, buildUrl, width, mode)
+      const pixelsOk = pixels.differing === 0 && pixels.sameSize
+      const stylesOk = styles.findings.length === 0
+      failed ||= !pixelsOk || !stylesOk || problems.length > 0
+      console.log(`[${name}] pixels: ${pixels.differing} of ${pixels.total} differ (max channel delta ${pixels.maxDelta}), size ${pixels.sizes} ${pixelsOk ? 'OK' : 'FAIL'}`)
+      console.log(`[${name}] styles: ${styles.findings.length} differences across ${styles.elements} elements x ${styles.properties} properties, plus ${styles.intended.length} intended ${stylesOk ? 'OK' : 'FAIL'}`)
+      for (const finding of styles.findings.slice(0, 40)) console.log(`    ${finding}`)
+      if (styles.findings.length > 40) console.log(`    ... and ${styles.findings.length - 40} more`)
+      for (const problem of problems) console.log(`    ${problem}`)
+    }
+  }
+
+  for (const width of WIDTHS) {
+    console.log(`\n[${width}] hover states`)
+    for (const result of await compareHovers(browser, buildUrl, width)) {
+      failed ||= !result.ok
+      console.log(`  ${result.ok ? 'OK  ' : 'FAIL'} ${result.name}: ${result.detail}`)
+    }
+  }
+
+  for (const width of WIDTHS) {
+    for (const mode of MODES) {
+      console.log(`\n[${width}-${mode}] scroll reveals in the build`)
+      for (const result of await checkReveals(browser, buildUrl, width, mode)) {
+        failed ||= !result.ok
+        console.log(`  ${result.ok ? 'OK  ' : 'FAIL'} ${result.selector}: ${result.detail}`)
+      }
+    }
+  }
+
+  console.log('\n[390-touch] experience row on a touch phone, in the build')
+  const touch = await checkTouchRow(browser, buildUrl)
+  failed ||= !touch.ok
+  console.log(`  ${touch.ok ? 'OK  ' : 'FAIL'} ${touch.detail}`)
+} finally {
+  await browser.close()
+  await server.close()
+}
+
+console.log(failed ? '\nFAIL: the build does not match the design.' : '\nPASS: the build matches the design, with the three intended effects live.')
+process.exit(failed ? 1 : 0)
