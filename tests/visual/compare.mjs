@@ -38,10 +38,11 @@
  * app, while the layout and styling still come from the export and are
  * compared exactly.
  *
- * The draft pages follow the export as rendered. Where the export's stylesheet
- * declares a hover effect that its inline styles override (card borders, row
- * insets, some accent colours), the effect never shows there and the build
- * leaves it out too, so those hovers compare equal.
+ * The draft pages go further the same way. Their export declares hover effects
+ * that its inline styles override, so it never shows them: accent card and
+ * button borders, row insets (mouse and trackpad only), accent row numbers,
+ * hobby letters, chip borders and timeline dots. The build makes them live,
+ * and the hover checks assert them.
  *
  * Mind games is interactive. Beyond its first frame (the countdown), each
  * state is compared too: the riddle open, each hint, a guess, the answer, and
@@ -156,6 +157,13 @@ const HOME_HOVERS = [
   { name: 'footer link', target: '#contact footer a:nth-child(1)' },
 ]
 
+/** The accent, as the browser reports a computed colour. */
+const ACCENT = 'rgb(255, 91, 46)'
+const accentBorder = { 'border-top-color': ACCENT }
+const inset = { 'padding-left': '20px', 'padding-right': '20px' }
+// A border colour defaults to the text colour, so an element without a border reports it turning too.
+const accentText = { color: ACCENT, 'border-top-color': ACCENT }
+
 /** Hovers the four draft pages share: their header and footer. */
 const SHELL_HOVERS = [
   { name: 'logo link', target: 'header > a' },
@@ -188,6 +196,7 @@ const PAGES = [
     intendedAttrs: HOME_INTENDED_ATTRS,
     hovers: HOME_HOVERS,
     reveals: HOME_REVEALS,
+    touchRow: '#experience > div',
   },
   {
     slug: 'blog',
@@ -196,10 +205,12 @@ const PAGES = [
     root: { reference: '.sc-host > div', build: '#root > div' },
     hovers: [
       ...SHELL_HOVERS,
-      { name: 'latest post card', target: 'main > a:first-child', over: 'main > a:first-child h2' },
-      { name: 'post row', target: 'main > a:nth-of-type(2)', over: 'main > a:nth-of-type(2) span:nth-child(2)' },
+      { name: 'latest post card', target: 'main > a:first-child', over: 'main > a:first-child h2', intended: accentBorder },
+      { name: 'latest post arrow', target: 'main > a:first-child > span', stylesOnly: 'the card lifts its accent border into the crop' },
+      { name: 'post row', target: 'main > a:nth-of-type(2)', over: 'main > a:nth-of-type(2) span:nth-child(2)', intended: inset },
     ],
     reveals: ['main > a:nth-of-type(3)', 'main > a:last-child'],
+    touchRow: 'main > a:nth-of-type(2)',
   },
   {
     slug: 'beyond-code',
@@ -208,9 +219,10 @@ const PAGES = [
     root: { reference: '.sc-host > div', build: '#root > div' },
     hovers: [
       ...SHELL_HOVERS,
-      { name: 'project card', target: 'main section:nth-of-type(1) article', over: 'main section:nth-of-type(1) article h3' },
-      { name: 'hobby card', target: 'main section:nth-of-type(2) article', over: 'main section:nth-of-type(2) article h3' },
-      { name: 'interest chip', target: 'main li' },
+      { name: 'project card', target: 'main section:nth-of-type(1) article', over: 'main section:nth-of-type(1) article h3', intended: accentBorder },
+      { name: 'hobby card', target: 'main section:nth-of-type(2) article', over: 'main section:nth-of-type(2) article h3', intended: accentBorder },
+      { name: 'hobby letter', target: 'main section:nth-of-type(2) article > div', over: 'main section:nth-of-type(2) article h3', intended: accentText },
+      { name: 'interest chip', target: 'main li', intended: accentBorder },
     ],
     reveals: ['main section:nth-of-type(2) article', 'main section:nth-of-type(3) ul'],
   },
@@ -221,10 +233,13 @@ const PAGES = [
     root: { reference: '.sc-host > div', build: '#root > div' },
     hovers: [
       ...SHELL_HOVERS,
-      { name: 'timeline stop', target: 'main ol li', over: 'main ol li strong' },
-      { name: 'principle row', target: 'main section:nth-of-type(3) > div:nth-of-type(2)', over: 'main section:nth-of-type(3) > div:nth-of-type(2) h3' },
+      { name: 'timeline stop', target: 'main ol li', over: 'main ol li strong', intended: accentBorder },
+      { name: 'timeline dot', target: 'main ol li > span:first-child', over: 'main ol li strong', intended: { 'background-color': ACCENT } },
+      { name: 'principle row', target: 'main section:nth-of-type(3) > div:nth-of-type(2)', over: 'main section:nth-of-type(3) > div:nth-of-type(2) h3', intended: inset },
+      { name: 'principle number', target: 'main section:nth-of-type(3) > div:nth-of-type(2) > span', over: 'main section:nth-of-type(3) > div:nth-of-type(2) h3', intended: accentText },
     ],
     reveals: ['main section:nth-of-type(2) ol li', 'main section:nth-of-type(3) > div:last-child'],
+    touchRow: 'main section:nth-of-type(3) > div:nth-of-type(2)',
   },
   {
     slug: 'mind-games',
@@ -232,10 +247,11 @@ const PAGES = [
     path: '/mind-games/',
     root: { reference: '.sc-host > div', build: '#root > div' },
     hovers: [
-      ...SHELL_HOVERS,
-      { name: 'age filter', target: 'main [role="group"] button:nth-child(2)' },
-      { name: 'past riddle card', target: 'main section:nth-of-type(2) a', over: 'main section:nth-of-type(2) a h3' },
-      { name: 'hint button', target: 'main section:first-child button:first-child', prepare: openRiddle },
+      // This page's buttons turn their border accent, the header's Contact button too.
+      ...SHELL_HOVERS.map((hover) => (hover.name === 'nav contact button' ? { ...hover, intended: accentBorder } : hover)),
+      { name: 'age filter', target: 'main [role="group"] button:nth-child(2)', intended: accentBorder },
+      { name: 'past riddle card', target: 'main section:nth-of-type(2) a', over: 'main section:nth-of-type(2) a h3', intended: accentBorder },
+      { name: 'hint button', target: 'main section:first-child button:first-child', prepare: openRiddle, intended: accentBorder },
       { name: 'guess button', target: 'main section:first-child button:last-child', prepare: openRiddle },
     ],
     reveals: [],
@@ -624,6 +640,9 @@ async function compareHovers(browser, buildUrl, pageSpec, width) {
     if (hover.intended) {
       const shown = Object.entries(intended).map(([prop, value]) => `${prop} ${value}`).join(', ')
       results.push({ name: hover.name, ok: problems.length === 0, detail: `intended effect live (${shown}; export shows ${Object.keys(intended).map((prop) => seen.reference.computed[prop]).join(', ')})` })
+    } else if (hover.stylesOnly) {
+      // Something next to the element changes on purpose and shows in its crop; compare its computed styles only.
+      results.push({ name: hover.name, ok: problems.length === 0, detail: `computed styles match (pixels not compared: ${hover.stylesOnly})` })
     } else {
       if (pixels.differing > 0 || !pixels.sameSize) problems.unshift(`${pixels.differing} pixels differ`)
       results.push({ name: hover.name, ok: problems.length === 0, detail: '0 pixels differ' })
@@ -678,18 +697,19 @@ async function checkReveals(browser, buildUrl, pageSpec, width, mode) {
 }
 
 /**
- * Checks, in the build on an emulated touch phone, that tapping an experience
- * row highlights it without the padding shift, so the row keeps its height.
+ * Checks, in the build on an emulated touch phone, that tapping a row (on Home
+ * an experience row) highlights it without the padding shift, so the row
+ * keeps its height.
  */
-async function checkTouchRow(browser, buildUrl) {
+async function checkTouchRow(browser, buildUrl, pageSpec) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
-  await page.goto(buildUrl)
-  await page.waitForSelector('#top h1')
+  await page.goto(new URL(pageSpec.path, buildUrl).href)
+  await page.waitForSelector(`${pageSpec.root.build} h1`)
   await page.evaluate(() => document.fonts.ready)
   await page.addStyleTag({ content: 'html { scroll-behavior: auto !important }' })
 
-  const row = page.locator('#experience > div').first()
+  const row = page.locator(pageSpec.touchRow).first()
   const read = () => row.evaluate((el) => {
     const style = getComputedStyle(el)
     return { height: el.getBoundingClientRect().height, padding: style.paddingLeft, background: style.backgroundColor }
@@ -697,7 +717,8 @@ async function checkTouchRow(browser, buildUrl) {
   await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await page.waitForTimeout(300)
   const before = await read()
-  await row.locator('h3').tap()
+  // Tap the row's title, in the middle of the row, away from its link targets.
+  await row.locator('h3, span:nth-child(2)').first().tap()
   await page.waitForTimeout(600) // let the hover transition finish
   const after = await read()
   const finePointer = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
@@ -1019,6 +1040,12 @@ try {
       for (const result of await compareHovers(browser, buildUrl, pageSpec, width)) report(result.ok, `${result.name}: ${result.detail}`)
     }
 
+    if (pageSpec.touchRow) {
+      console.log(`\n[${pageSpec.slug}-390-touch] a row on a touch phone, in the build`)
+      const touch = await checkTouchRow(browser, buildUrl, pageSpec)
+      report(touch.ok, `${pageSpec.touchRow}: ${touch.detail}`)
+    }
+
     if (pageSpec.reveals.length > 0) {
       for (const width of WIDTHS) {
         for (const mode of MODES) {
@@ -1031,10 +1058,6 @@ try {
 
   if (ONLY && !ONLY.includes('home')) throw new Skip()
   console.log('\n=== Home, build-only checks')
-  console.log('\n[390-touch] experience row on a touch phone, in the build')
-  const touch = await checkTouchRow(browser, homeUrl)
-  report(touch.ok, touch.detail)
-
   for (const width of WIDTHS) {
     console.log(`\n[${width}] featured project card, in the build`)
     const featured = await checkFeatured(browser, homeUrl, width)

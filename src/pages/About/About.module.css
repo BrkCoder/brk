@@ -27,10 +27,9 @@
 }
 
 /*
- * Hover effects. The design's stylesheet also pads a row in, turns its number
- * accent, and turns a timeline stop's border and dot accent on hover, but the
- * export's inline styles override those declarations, so they never show; they
- * are left out to match.
+ * Hover effects. The export declares the row inset, the accent row number, and
+ * the accent border and dot of a timeline stop but never shows them (its
+ * inline styles override them); here they are live, as on Home.
  */
 .row {
   transition: background .3s, padding .3s;
@@ -38,17 +37,34 @@
 .row:hover {
   background: var(--surface-hover);
 }
+/*
+ * Mouse and trackpad only, as on Home. The inset can re-wrap the row's text and
+ * change its height; on touch, a tap leaves hover on, so the row would stay that way.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}
 .num {
   transition: color .3s;
 }
+.row:hover .num {
+  color: var(--acc);
+}
 .stop {
   transition: border-color .3s;
+}
+.stop:hover {
+  border-color: var(--acc);
 }
 .dot {
   transition: transform .3s, background .3s;
 }
 .stop:hover .dot {
   transform: scale(1.5);
+  background: var(--acc);
 }
 
 .hero {

@@ -7,21 +7,23 @@
 }
 
 /*
- * Buttons and cards. The design's stylesheet also turns their borders accent
- * on hover, but every button and card here has an inline border in the export
- * that overrides it, so it never shows; it is left out to match.
+ * Buttons and cards. The export declares their accent border on hover but
+ * never shows it (every one has an inline border that overrides it); here it
+ * is live, as on Home.
  */
 .btn {
   transition: transform .25s, border-color .25s;
 }
 .btn:hover {
   transform: translateY(-3px);
+  border-color: var(--acc);
 }
 .card {
   transition: transform .4s cubic-bezier(.2, .8, .2, 1), border-color .4s;
 }
 .card:hover {
   transform: translateY(-6px);
+  border-color: var(--acc);
 }
 
 /* Entrance and state animations. The delays further down rely on coming after these. */

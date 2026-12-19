@@ -27,20 +27,22 @@
 }
 
 /*
- * Hover effects. The design's stylesheet also turns a card's border, a hobby
- * letter and a chip's border accent on hover, but the export's inline styles
- * override those declarations, so they never show; they are left out to match.
+ * Hover effects. The export declares the accent card border, hobby letter and
+ * chip border but never shows them (its inline styles override them); here
+ * they are live, as on Home.
  */
 .card {
   transition: transform .4s cubic-bezier(.2, .8, .2, 1), border-color .4s;
 }
 .card:hover {
   transform: translateY(-8px);
+  border-color: var(--acc);
 }
 .num {
   transition: color .4s, transform .4s cubic-bezier(.2, .8, .2, 1);
 }
 .card:hover .num {
+  color: var(--acc);
   transform: translateX(6px);
 }
 .chip {
@@ -48,6 +50,7 @@
 }
 .chip:hover {
   background: var(--acc);
+  border-color: var(--acc);
   color: var(--bg);
 }
 
